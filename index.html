@@ -10,7 +10,10 @@
   #ayuda{left:12px;top:12px}
   #estado{left:50%;top:12px;transform:translateX(-50%);font-weight:600;white-space:nowrap}
   #cam{position:fixed;left:12px;bottom:12px;width:240px;height:180px;border-radius:10px;background:#000}
-  #mira{position:fixed;width:34px;height:34px;margin:-17px;border:3px solid #fff;border-radius:50%;pointer-events:none;transition:left .07s linear,top .07s linear;left:50%;top:50%;box-sizing:border-box}
+  /* Mira: aro + punto + 4 marcas, con contorno oscuro para que se lea sobre cielo, pasto y efectos. */
+  #mira{position:fixed;width:34px;height:34px;margin:-17px;border:3px solid currentColor;color:#fff;border-radius:50%;pointer-events:none;transition:left .07s linear,top .07s linear;left:50%;top:50%;box-sizing:border-box;z-index:5;filter:drop-shadow(0 0 1px #000) drop-shadow(0 0 1.5px #000) drop-shadow(0 0 3px rgba(0,0,0,.6))}
+  #mira::before{content:"";position:absolute;inset:-11px;background:linear-gradient(currentColor,currentColor) 50% 0/3px 8px no-repeat,linear-gradient(currentColor,currentColor) 50% 100%/3px 8px no-repeat,linear-gradient(currentColor,currentColor) 0 50%/8px 3px no-repeat,linear-gradient(currentColor,currentColor) 100% 50%/8px 3px no-repeat}
+  #mira::after{content:"";position:absolute;left:50%;top:50%;width:6px;height:6px;margin:-3px;border-radius:50%;background:currentColor}
   #golpe{position:fixed;inset:0;pointer-events:none;opacity:0;box-shadow:inset 0 0 160px 60px #c00}
   #dirGolpe{position:fixed;left:50%;top:50%;width:300px;height:300px;margin:-150px;border-radius:50%;pointer-events:none;opacity:0;background:conic-gradient(from -30deg,#ff3524 0 60deg,transparent 60deg);-webkit-mask:radial-gradient(closest-side,transparent 84%,#000 86%);mask:radial-gradient(closest-side,transparent 84%,#000 86%)}
   #dirAviso{position:fixed;left:50%;top:50%;width:360px;height:360px;margin:-180px;border-radius:50%;pointer-events:none;opacity:0;background:conic-gradient(from -14deg,#ffd23a 0 28deg,transparent 28deg);-webkit-mask:radial-gradient(closest-side,transparent 88%,#000 90%);mask:radial-gradient(closest-side,transparent 88%,#000 90%)}
@@ -27,8 +30,8 @@
 <body>
 <div id="ayuda" class="panel">
   <b>Mano izquierda (teclado)</b><br>
-  WASD moverte · Shift esquivar (apretado: correr) · Espacio saltar<br>
-  Q / E girar · Enter pelear · Retroceso reiniciar<br><b>F fijar enemigo</b> (Q / E cambia) · sin cámara: Z puño, X palma, C índice, V dos dedos, clic lanza<br>M llamar un maestro · B llamar al jefe · H ocultar ayuda<br>
+  WASD moverte · Shift esquivar (apretado: correr) · Espacio saltar (con agua, sostenido: pista de hielo · con tierra, sostenido y soltar: salto con pilar)<br>
+  Q / E girar · Enter pelear · Retroceso reiniciar<br><b>F fijar enemigo</b> (Q / E cambia) · sin cámara: Z puño, X palma, C índice, V dos dedos, clic lanza<br>M llamar un maestro · B llamar al jefe · G sostenida esculpir (tierra) · H ocultar ayuda<br>
   <b>1</b> agua · <b>2</b> fuego · <b>3</b> aire · <b>4</b> tierra · <b>N</b> silencio<br>
   <b>Mano derecha (cámara)</b><br>
   Palma abierta: apuntar (a los bordes gira)<br>
@@ -47,7 +50,7 @@
   <div id="barraLlena" style="height:100%;width:0"></div>
   <div id="barraTexto" style="position:absolute;inset:0;text-align:center;font:bold 13px/22px sans-serif;color:#fff;text-shadow:0 0 4px #000"></div>
 </div>
-<div style="position:fixed;right:8px;bottom:6px;font:12px sans-serif;color:#fff;text-shadow:0 0 3px #000">versión 01/12 · cortina de fuego · fuego: muro con V y rayo con índice · duelo online · menú · soldado a distancia · sonidos grabados · brazos · teclas sin cámara · mundo nuevo · ruinas de los elementos</div>
+<div style="position:fixed;right:8px;bottom:6px;font:12px sans-serif;color:#fff;text-shadow:0 0 3px #000">versión 02/12 · salto de tierra = catapulta: el pilar sale en diagonal, te tira al salir y queda plantado; al caer, cataclismo con grietas · tierra: Espacio sostenido carga un salto con pilar · salto 10% más alto y rápido, flota en la cumbre y cae con golpe · agarre del borde corregido · correr por la pared: saltá contra un peñasco con W y subís (hasta 6 m) · duelo: se ven escultor, cortes, escudo, pulpo y pista · escombros se desarman · enemigos trepan · saltar obstáculos (corré contra algo bajo: lo pasás o te subís) · pulpo de agua (V) · trepar bordes (saltá contra algo con W: ruinas, pilares) · movimiento fluido (inercia, salto corto/largo, salto tolerante, balanceo) · escultor de tierra (G sostenida: pilar, pared, rampa; se pisan) · agua sin cargar + cantimplora · hielo de la pista queda · mano de la tierra (guardada) · burbuja 3D · surf de hielo con cristales, sube con la mira · mira con contorno · cuchillas con sierra · escudo de agua (V) · sin ola · piedra grande pega más · arena con peñascos cortables · tierra corta riscos · rayo nuevo · muro de fuego guiado · fuego: muro con V y rayo con índice · duelo online · menú · soldado a distancia · sonidos grabados · brazos · teclas sin cámara · mundo nuevo · ruinas de los elementos</div>
 <canvas id="cam" width="320" height="240"></canvas>
 <script>
   const estado = document.getElementById('estado');
@@ -882,7 +885,7 @@ function pasoPuasMias(dt) {
     }
     if (typeof herirPuas === 'function') herirPuas(q);
     const pared = V(q.pos.x, 0.8, q.pos.z);
-    if (q.resta <= 0 || bloques.some(b => b.position.distanceTo(pared) < 0.8) || muros.some(m => Math.hypot(m.position.x - pared.x, m.position.z - pared.z) < 1)) frentes.splice(i, 1);
+    if (q.resta <= 0 || enPenasco(pared) || bloques.some(b => b.position.distanceTo(pared) < 0.8) || muros.some(m => Math.hypot(m.position.x - pared.x, m.position.z - pared.z) < 1)) frentes.splice(i, 1);
   }
   for (let i = picos.length - 1; i >= 0; i--) {
     const m = picos[i], u = m.userData; u.t += dt;
@@ -948,24 +951,1081 @@ function empujarMuro() {
   sacudida = Math.max(sacudida, 0.1);
 }
 
+// --- Tierra: cortar la roca a voluntad ---
+// Palma abierta + pasada rápida al costado sobre un risco: lo corta por donde pasó la mano (la inclinación sigue al gesto).
+// El pedazo de arriba se cae y queda tirado como roca. Puño mirándolo: lo levantás. Palma: lo tirás.
+// Lo que podés cortar y mover depende de tu poder de tierra (crece con las oleadas y con el tiempo).
+const riscos = [];    // InstancedMesh de acantilados (los llena combate/12-mapa.js)
+const cortables = []; // lo que queda en pie después de un corte: se puede volver a cortar
+const trozos = [];    // pedazos sueltos: { malla, v, giro, estado: 'cae' | 'quieto' | 'agarrado' | 'vuela', tam, medio, sinPuno }
+// Peñascos adentro de la arena (los arma combate/12-mapa.js): cubren como una pared y se pueden cortar.
+// { x, z, r, alto } con alto = altura de la punta; cada corte lo rebaja.
+const penascos = [];
+const enPenasco = (p, extra = 0) => penascos.some(q => q.alto > 0.5 && p.y < q.alto && Math.hypot(p.x - q.x, p.z - q.z) < q.r + extra);
+const rastroPalma = [];
+let enfriarTajo = 0, tajos = [];
+const poderTierra = () => Math.min(10, 3 + 0.5 * (typeof oleada === 'number' ? oleada : 0) + Math.min(1, tiempo.value / 600));
+const sueloEn = (x, z) => typeof alturaSuelo === 'function' ? alturaSuelo(x, z) : 0;
+const rayoTajo = new THREE.Raycaster();
+const matTajo = new THREE.MeshBasicMaterial({ color: new THREE.Color(3, 2.4, 1.6), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
+
+function geoEnMundo(h) {
+  const g = h.object.geometry.clone();
+  if (h.object.isInstancedMesh) { const M = new THREE.Matrix4(); h.object.getMatrixAt(h.instanceId, M); g.applyMatrix4(M); }
+  else g.applyMatrix4(h.object.matrixWorld);
+  return g;
+}
+// Aplasta contra el plano todo lo que quedó del otro lado: deja una cara plana de corte y la pieza sigue cerrada.
+function aplanar(g, n, d, arriba) {
+  const p = g.attributes.position, v = V();
+  let afuera = 0;
+  const propia = new THREE.Box3(); // tamaño real de la pieza (sin la cara aplastada, que copia el ancho de toda la roca)
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    const s = n.dot(v) - d;
+    if (arriba ? s < 0 : s > 0) { v.addScaledVector(n, -s); p.setXYZ(i, v.x, v.y, v.z); afuera++; } else propia.expandByPoint(v);
+  }
+  // La cara aplastada no puede ser más ancha que la roca justo en el corte (si no, sale una "pollera").
+  if (!propia.isEmpty() && afuera) {
+    const eje = propia.getCenter(V()), w = V();
+    let borde = 0;
+    for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i); const s = Math.abs(n.dot(v) - d);
+      if (s > 1e-5 && s < 0.35) { w.copy(v).sub(eje).projectOnPlane(n); borde = Math.max(borde, w.length()); }
+    }
+    if (borde > 0) for (let i = 0; i < p.count; i++) {
+      v.fromBufferAttribute(p, i);
+      if (Math.abs(n.dot(v) - d) > 1e-5) continue;
+      const centroPlano = eje.clone().addScaledVector(n, d - n.dot(eje));
+      w.copy(v).sub(centroPlano); const l = w.length();
+      if (l > borde) { v.copy(centroPlano).addScaledVector(w, borde / l); p.setXYZ(i, v.x, v.y, v.z); }
+    }
+  }
+  p.needsUpdate = true; g.computeVertexNormals(); g.computeBoundingBox(); g.computeBoundingSphere();
+  g.userData.propia = propia;
+  return afuera / p.count; // qué parte de la roca no pertenece a esta pieza
+}
+function rayaDeTajo(centro, n, lado, largo) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(largo, 0.06, 0.06), matTajo.clone());
+  m.position.copy(centro); m.quaternion.setFromUnitVectors(V(1, 0, 0), lado.clone().projectOnPlane(n).normalize());
+  m.renderOrder = 15; escena.add(m); tajos.push({ m, t: 0 });
+}
+
+function tajo(x, y, pendiente, sentido) {
+  rayoTajo.setFromCamera(new THREE.Vector2(x * 2 - 1, 1 - y * 2), camara);
+  const derecha = V(1, 0, 0).applyQuaternion(camara.quaternion).setY(0).normalize();
+  return tajoRayo(rayoTajo.ray.origin.clone(), rayoTajo.ray.direction.clone(), derecha, pendiente, sentido, camara.position.clone(), poderTierra(), false);
+}
+// El corte en sí, sin pantalla ni cámara: un rayo en el mundo + hacia dónde es "derecha". Así el duelo (combate/66)
+// lo repite igual en la pantalla del rival. desde = dónde está quien corta; ajeno = no se muestran carteles ni daña.
+function tajoRayo(origen, dir, derecha, pendiente, sentido, desde, poder, ajeno) {
+  rayoTajo.set(origen, dir); rayoTajo.far = 45;
+  const h = rayoTajo.intersectObjects([...riscos, ...cortables], false)[0];
+  // Las ruinas (columnas, arco) también se cortan: lo que está arriba del tajo se suelta y cae.
+  const hb = rayoTajo.intersectObjects(bloques.filter(b => !b.userData.suelto), true)[0];
+  if (hb && (!h || hb.distance < h.distance)) return tajoRuina(hb.point, derecha, sentido);
+  if (!h) return false;
+  const n = V(0, 1, 0).addScaledVector(derecha, -pendiente).normalize(), d = n.dot(h.point);
+  const arriba = geoEnMundo(h);
+  const fuera = aplanar(arriba, n, d, true);
+  if (fuera > 0.97) { arriba.dispose(); return false; }
+  const caja = arriba.userData.propia, med = caja.getSize(V()), centro = caja.getCenter(V());
+  const tam = Math.cbrt(med.x * med.y * med.z);
+  son('arrancarRoca', h.point, 0.9);
+  emitir(40, h.point, { ...POLVO, vel: 2.5, sube: 1, radio: Math.min(2, med.x / 2) });
+  soltarCascotes(8, h.point, 4, 0.08);
+  rayaDeTajo(h.point, n, derecha, Math.max(med.x, med.z) * 1.1);
+  if (tam > poder) {
+    // Demasiado grande: la roca se raja pero no cede.
+    arriba.dispose();
+    sacudida = Math.max(sacudida, 0.12);
+    if (!ajeno && typeof cartel === 'function') cartel('Muy grande: tu tierra mueve hasta ' + poder.toFixed(1) + ' m');
+    return true;
+  }
+  // Lo de abajo queda en pie, con la cara cortada.
+  const abajo = geoEnMundo(h);
+  aplanar(abajo, n, d, false);
+  const base = new THREE.Mesh(abajo, h.object.material);
+  base.castShadow = base.receiveShadow = true;
+  escena.add(base); cortables.push(base);
+  const pe = h.object.userData.penasco;
+  if (pe) { base.userData.penasco = pe; pe.malla = base; pe.alto = abajo.boundingBox.max.y; }
+  const esc = h.object.userData.escultura; // lo esculpido (juego/57-escultor.js) se rebaja igual
+  if (esc) {
+    base.userData.escultura = esc; base.userData.penascos = esc.pes; esc.malla = base;
+    esc.alto = Math.max(0, abajo.boundingBox.max.y - esc.base);
+    for (const q of esc.pes) { q.malla = base; q.alto = abajo.boundingBox.max.y; }
+  }
+  if (h.object.isInstancedMesh) {
+    h.object.setMatrixAt(h.instanceId, new THREE.Matrix4().makeScale(0, 0, 0)); h.object.instanceMatrix.needsUpdate = true;
+  } else {
+    escena.remove(h.object); h.object.geometry.dispose(); cortables.splice(cortables.indexOf(h.object), 1);
+  }
+  // Lo de arriba se suelta y resbala para el lado del gesto, hacia vos.
+  arriba.translate(-centro.x, -centro.y, -centro.z);
+  const malla = new THREE.Mesh(arriba, h.object.material);
+  malla.position.copy(centro); malla.castShadow = malla.receiveShadow = true; escena.add(malla);
+  const haciaMi = desde.clone().sub(centro).setY(0).normalize();
+  trozos.push({ malla, tam, medio: med.y / 2, estado: 'cae', sinPuno: 0, nacio: tiempo.value, ajeno,
+    v: derecha.clone().multiplyScalar(sentido * 2.5).addScaledVector(haciaMi, 2).add(V(0, 1.5, 0)),
+    giro: V(al(-0.6, 0.6), al(-0.4, 0.4), -sentido * 0.8) });
+  sacudida = Math.max(sacudida, 0.08 + tam * 0.03);
+  while (trozos.filter(t => t.estado === 'quieto' && !!t.ajeno === !!ajeno).length > 8) romperTrozo(trozos.find(t => t.estado === 'quieto' && !!t.ajeno === !!ajeno), 0.3);
+  return true;
+}
+
+function tajoRuina(punto, derecha, sentido) {
+  let n = 0;
+  for (const b of bloques) {
+    if (b.userData.suelto || b.position.y < punto.y - 0.35 || plano2(b.position, punto) > 1.6) continue;
+    b.userData.suelto = true; n++;
+    b.userData.v.addScaledVector(derecha, sentido * al(2, 3.5)).add(V(al(-0.5, 0.5), al(0.5, 1.5), al(-0.5, 0.5)));
+  }
+  if (!n) return false;
+  son('arrancarRoca', punto, 0.8);
+  emitir(35, punto, { ...POLVO, vel: 2.5, sube: 1, radio: 0.8 });
+  soltarCascotes(10, punto, 4, 0.08);
+  rayaDeTajo(punto, V(0, 1, 0), derecha, 2.4);
+  sacudida = Math.max(sacudida, 0.1);
+  caerSinApoyo();
+  return true;
+}
+const plano2 = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
+
+function romperTrozo(t, fuerza = 1) {
+  if (trozos.indexOf(t) < 0) return;
+  const pos = t.malla.position.clone(), k = t.tam;
+  pos.y = Math.max(pos.y - t.medio * 0.5, sueloEn(pos.x, pos.z) + 0.15);
+  explotar(pos, (1.5 + k * 1.1) * fuerza, (8 + k * 10) * fuerza);
+  // Cuanto más grande la piedra, más pega (Tomi, 01/12): crece con el tamaño y un poco más que lineal.
+  if (!t.ajeno && typeof herirZona === 'function') herirZona(pos, 1.5 + k * 0.9, (10 + k * 20 + k * k * 3) * fuerza, { fuerza: 6 + k * 5, aturdir: 0.5 + k * 0.15 });
+  soltarCascotes(Math.round(10 + k * 10), pos, 5 + k * 2, 0.07 + k * 0.04);
+  emitir(Math.round(50 + k * 40), pos, { ...POLVO, vel: 3 + k, sube: 1.5, radio: 0.4 + k * 0.3 });
+  marca(disco, pos.clone().setY(sueloEn(pos.x, pos.z) + 0.03), 0x2b2015, 0.65, 0.6 + k * 0.5, 7);
+  son('impactoRoca', pos, 0.7 + Math.min(0.6, k * 0.15));
+  sacudida = Math.max(sacudida, 0.1 + k * 0.06 * fuerza);
+  escena.remove(t.malla); t.malla.geometry.dispose();
+  trozos.splice(trozos.indexOf(t), 1);
+}
+
+// Puño mirando un pedazo suelto: lo levantás. Devuelve true si el puño es para eso (y no para arrancar una roca del piso).
+function quiereTrozo() {
+  if (gesto !== 'puño' || carga > 0 || manoT.activa || escultor.activo) return false;
+  if (trozos.some(t => t.estado === 'agarrado' && !t.ajeno)) return true;
+  const dir = direccion();
+  // El pedazo recién cortado (últimos 6 s) tiene prioridad y se agarra con una mira más ancha.
+  let mejor = null, puntaje = Infinity;
+  for (const t of trozos) {
+    if (t.ajeno || t.estado === 'vuela' || t.tam > poderTierra() || t.malla.position.distanceTo(camara.position) > 40) continue;
+    const a = dir.angleTo(t.malla.position.clone().sub(camara.position)), nuevo = tiempo.value - (t.nacio ?? -99) < 6;
+    if (a > (nuevo ? 0.5 : 0.22)) continue;
+    const p = a - (nuevo ? 0.4 : 0);
+    if (p < puntaje) { puntaje = p; mejor = t; }
+  }
+  if (!mejor) return false;
+  mejor.estado = 'agarrado'; mejor.sinPuno = 0;
+  son('arrancarRoca', mejor.malla.position, 0.7);
+  emitir(25, mejor.malla.position, { ...POLVO, vel: 1.5, sube: 1, radio: mejor.tam * 0.4 });
+  return true;
+}
+
+function pasoTierraCorte(dt) {
+  enfriarTajo -= dt;
+  const ahora = tiempo.value;
+  // Pasada rápida al costado con la palma (sin roca en la mano ni pedazo agarrado).
+  const libre = elemento === 'tierra' && !manoT.activa && !escultor.activo && gesto === 'palma' && carga === 0 && !trozos.some(t => t.estado === 'agarrado' && !t.ajeno);
+  if (libre) rastroPalma.push({ t: ahora, x: apunte.x, y: apunte.y }); else rastroPalma.length = 0;
+  while (rastroPalma.length && ahora - rastroPalma[0].t > 0.3) rastroPalma.shift();
+  if (libre && enfriarTajo <= 0 && rastroPalma.length > 2) {
+    const a = rastroPalma[0], b = rastroPalma[rastroPalma.length - 1], dx = b.x - a.x, dy = b.y - a.y;
+    if (Math.abs(dx) > 0.22 && Math.abs(dx) > 1.6 * Math.abs(dy) && disponible('tajo')) {
+      const pendiente = Math.max(-0.6, Math.min(0.6, -(dy / dx) * (innerHeight / innerWidth)));
+      // se corta donde la pasada cruzó la roca (se prueba a lo largo de todo el recorrido)
+      if ([0.5, 0.25, 0.75, 0, 1].some(s => tajo(a.x + dx * s, a.y + dy * s, pendiente, Math.sign(dx)))) { recargar('tajo'); enfriarTajo = 0.5; }
+      rastroPalma.length = 0;
+    }
+  }
+  for (const t of [...trozos]) {
+    const m = t.malla;
+    if (t.ajeno && t.estado === 'agarrado') { m.position.lerp(t.meta, 1 - Math.exp(-14 * dt)); continue; } // el rival lo tiene en la mano: sigue lo que manda por la red
+    if (t.estado === 'agarrado') {
+      if (gesto === 'palma') { // tirarlo adonde apuntás
+        // Va derecho a donde marca la mira (al enemigo apuntado o a 25 m), compensando la caída.
+        const dir = direccion(), vel = Math.max(14, 26 - t.tam * 1.5);
+        let lejos = 25;
+        if (typeof enemigos !== 'undefined') for (const e of enemigos) {
+          if (e.vida <= 0) continue;
+          const hacia = pecho(e).sub(camara.position);
+          if (dir.angleTo(hacia) < 0.15) lejos = Math.min(lejos, hacia.length());
+        }
+        const meta = camara.position.clone().addScaledVector(dir, lejos), camino = meta.sub(m.position), tvuelo = camino.length() / vel;
+        t.estado = 'vuela'; t.v = camino.normalize().multiplyScalar(vel).add(V(0, 0.5 * 6 * tvuelo, 0));
+        son('lanzaRoca', m.position); enfriarTajo = 0.6; sacudida = Math.max(sacudida, 0.06 + t.tam * 0.02);
+        continue;
+      }
+      t.sinPuno = gesto === 'puño' ? 0 : t.sinPuno + dt;
+      if (t.sinPuno > 0.6) { t.estado = 'cae'; t.v.set(0, 0, 0); continue; }
+      const destino = camara.position.clone().addScaledVector(direccion(), 4 + t.tam * 1.2).add(V(0, 0.2 + t.tam * 0.12 + Math.sin(ahora * 2) * 0.08, 0)); // flota bajo, a la altura de la mira
+      destino.y = Math.max(destino.y, sueloEn(destino.x, destino.z) + t.medio + 0.2);
+      m.position.lerp(destino, 1 - Math.exp(-5 * dt));
+      m.rotation.x += dt * 0.3; m.rotation.y += dt * 0.5;
+      if (Math.random() < dt * 12) emitir(1, m.position.clone().add(V(al(-1, 1), -t.medio, al(-1, 1)).multiplyScalar(t.tam * 0.4)), { ...POLVO, tam: 0.1, vel: 0.3, g: 4, vida: 0.8 });
+      continue;
+    }
+    if (t.estado === 'quieto') continue;
+    t.v.y -= (t.estado === 'vuela' ? 6 : 9.8) * dt;
+    m.position.addScaledVector(t.v, dt);
+    m.rotation.x += t.giro.x * dt; m.rotation.y += t.giro.y * dt; m.rotation.z += t.giro.z * dt;
+    const piso = sueloEn(m.position.x, m.position.z);
+    if (t.estado === 'vuela') {
+      const toca = !t.ajeno && typeof enemigos !== 'undefined' && enemigos.some(e => e.vida > 0 && pecho(e).distanceTo(m.position) < 0.65 * e.T.esc + t.tam * 0.5);
+      if (toca || m.position.y - t.medio * 0.6 < piso) romperTrozo(t, 1.3);
+      continue;
+    }
+    if (m.position.y - t.medio < piso) { // cayó: queda tirado como roca
+      m.position.y = piso + t.medio * 0.85;
+      t.estado = 'quieto';
+      emitir(Math.round(30 + t.tam * 30), m.position.clone().setY(piso + 0.1), { ...POLVO, vel: 2 + t.tam, sube: 1, radio: t.tam * 0.5 });
+      soltarCascotes(Math.round(4 + t.tam * 4), m.position.clone().setY(piso + 0.1), 3, 0.07);
+      son('impactoRoca', m.position, 0.5 + Math.min(0.5, t.tam * 0.12));
+      sacudida = Math.max(sacudida, 0.08 + t.tam * 0.04);
+      explotar(m.position.clone().setY(piso + 0.3), 1 + t.tam * 0.6, 4 + t.tam * 4);
+      if (!t.ajeno && typeof herirZona === 'function') herirZona(m.position.clone().setY(piso + 0.8), 0.8 + t.tam * 0.5, 10 + t.tam * 8, { fuerza: 4 });
+    }
+  }
+  for (const r of [...tajos]) {
+    r.t += dt; r.m.material.opacity = Math.max(0, 1 - r.t / 0.25);
+    if (r.t > 0.25) { escena.remove(r.m); r.m.geometry.dispose(); r.m.material.dispose(); tajos.splice(tajos.indexOf(r), 1); }
+  }
+}
+// --- Tierra: la mano de la tierra ---
+// Con tierra, G: del piso sale una mano gigante de piedra que copia tu mano real, dedo por dedo.
+// Se para en el piso donde apuntás. Puño: agarra a los enemigos que tiene encima y los aprieta.
+// Abrir la mano moviéndola: los revolea. Palma bajando rápido: manotazo que aplasta.
+// El tamaño crece con tu poder de tierra. Dura 10 s (G de nuevo la deshace).
+const empujon = V(); // empujón que te dan los golpes (lo carga danioJugador, lo gasta el bucle)
+// Balance (Tomi, 01/12: era muy fuerte): 7 s, agarra de a uno, se zafan, al jefe no lo agarra.
+const MANO_TIERRA = { dura: 7, suelta: 2.5, escala: p => 22 + p * 2, lejos: [5, 20] };
+const HUESOS = [[0, 1], [1, 2], [2, 3], [3, 4], [0, 5], [5, 6], [6, 7], [7, 8], [9, 10], [10, 11], [11, 12],
+  [13, 14], [14, 15], [15, 16], [0, 17], [17, 18], [18, 19], [19, 20], [5, 9], [9, 13], [13, 17], [0, 9], [0, 13]];
+const GROSOR = [1.25, 1.05, 0.9, 0.8, 1, 0.85, 0.75, 0.65, 0.85, 0.75, 0.65, 0.8, 0.7, 0.6, 1, 0.75, 0.65, 0.55, 0.9, 0.9, 0.9, 1.1, 1.1];
+const manoT = { activa: false, t: 0, malla: null, ante: null, puntos: [], base: V(), vel: V(), palmaAntes: V(), agarrados: [], lanzados: [], cerrada: false, golpe: 0, garras: null };
+
+function geoDedoDePiedra() {
+  const g = new THREE.CapsuleGeometry(0.5, 1, 4, 9), p = g.attributes.position, v = V();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    const k = 1 + 0.16 * ruido(v.x * 3, v.y * 2.2, v.z * 3) + 0.07 * ruido(v.x * 8 + 3, v.y * 7, v.z * 8);
+    v.x *= k; v.z *= k; v.y = Math.round(v.y * 6) / 6 * 0.4 + v.y * 0.6; // capas, como los riscos
+    p.setXYZ(i, v.x, v.y, v.z);
+  }
+  g.translate(0, 1, 0); g.scale(1, 0.5, 1); // de 0 a ~1 en y: va de un nudillo al otro
+  g.computeVertexNormals(); return g;
+}
+function armarManoTierra() {
+  // piedra oscura, sin musgo: tiene que dar miedo
+  let mat = new THREE.MeshStandardMaterial({ color: 0x4f423c, roughness: 0.95, flatShading: true });
+  if (typeof pintarPiedra === 'function') mat = pintarPiedra(mat, { musgo: 0, escala: 0.3 });
+  manoT.malla = new THREE.InstancedMesh(geoDedoDePiedra(), mat, HUESOS.length + 2);
+  manoT.malla.castShadow = true; manoT.malla.frustumCulled = false;
+  escena.add(manoT.malla);
+  // garras en las puntas y púas en los nudillos
+  const cono = new THREE.ConeGeometry(0.5, 1, 5, 1); cono.translate(0, 0.5, 0);
+  const matGarra = new THREE.MeshStandardMaterial({ color: 0x1d1714, roughness: 0.45, metalness: 0.1, flatShading: true });
+  manoT.garras = new THREE.InstancedMesh(cono, matGarra, 9); manoT.garras.castShadow = true; manoT.garras.frustumCulled = false;
+  escena.add(manoT.garras);
+  for (let i = 0; i < 21; i++) manoT.puntos.push(V());
+}
+// Mano de mentira para jugar sin cámara (teclas Z = puño, X = palma).
+function poseFalsa(cerrada) {
+  const w = Array.from({ length: 21 }, () => ({ x: 0, y: 0, z: 0 }));
+  [[1, 0.035], [5, 0.02], [9, 0], [13, -0.02], [17, -0.04]].forEach(([b, x], f) => {
+    for (let k = 0; k < 4; k++) {
+      const h = 0.03 + 0.028 * k + (f ? 0.06 : 0);
+      const pulgar = { x: 0.03 + 0.018 * k, y: -(0.02 + 0.022 * k), z: 0 }; // el pulgar sale en diagonal, corto
+      w[b + k] = cerrada && k > 0 ? { x: x * 1.1, y: -(f ? 0.08 : 0.05), z: -0.025 * k } : f ? { x: x * (1 + k * 0.3), y: -h, z: 0 } : pulgar;
+    }
+  });
+  return w;
+}
+
+function alternarManoTierra() {
+  if (elemento !== 'tierra') return;
+  if (manoT.activa) { deshacerManoTierra(); return; }
+  if (!disponible('manoTierra')) return;
+  if (!manoT.malla) armarManoTierra();
+  manoT.activa = true; manoT.t = 0; manoT.agarrados = []; manoT.golpe = 0;
+  manoT.ante = null;
+  carga = 0;
+  const p = pisoApuntado(); manoT.base.copy(p); manoT.palmaAntes.copy(p);
+  marca(disco, p.clone().setY(sueloEn(p.x, p.z) + 0.03), 0x2b2015, 0.75, 2.5, 9);
+  emitir(80, p, { ...POLVO, vel: 4, sube: 2.5, radio: 1.6 });
+  soltarCascotes(20, p, 6, 0.1);
+  son('arrancarRoca', p, 1); sacudida = Math.max(sacudida, 0.25);
+  if (typeof cartel === 'function') cartel('Mano de la tierra');
+}
+function deshacerManoTierra() {
+  if (!manoT.activa) return;
+  manoT.activa = false; recargar('manoTierra');
+  for (const e of manoT.agarrados) { e.vy = 0; }
+  manoT.agarrados = [];
+  // se desarma en piedras que quedan tiradas (las podés agarrar y tirar como los pedazos cortados)
+  const k = MANO_TIERRA.escala(poderTierra()) / 18;
+  for (const i of [4, 8, 12, 16, 20]) {
+    const p = manoT.puntos[i];
+    emitir(25, p, { ...POLVO, vel: 2, sube: 1, radio: 0.6 * k });
+    soltarCascotes(6, p, 4, 0.1);
+  }
+  const palma = manoT.puntos[9].clone();
+  for (let n = 0; n < 2; n++) {
+    const g = geoDedoDePiedra(); g.scale(1.3 * k, 1.6 * k, 1.3 * k); g.center();
+    const malla = new THREE.Mesh(g, manoT.malla.material); malla.castShadow = true;
+    malla.position.copy(palma).add(V(al(-1, 1), 0.5, al(-1, 1))); escena.add(malla);
+    g.computeBoundingBox(); const med = g.boundingBox.getSize(V());
+    trozos.push({ malla, tam: Math.cbrt(med.x * med.y * med.z), medio: med.y / 2, estado: 'cae', sinPuno: 0, nacio: tiempo.value,
+      v: V(al(-2, 2), 2, al(-2, 2)), giro: V(al(-1, 1), al(-1, 1), al(-1, 1)) });
+  }
+  manoT.malla.visible = false; manoT.garras.visible = false;
+  son('impactoRoca', palma, 0.9); sacudida = Math.max(sacudida, 0.15);
+}
+// Punto del piso bajo la mira, entre 6 y 22 m (y adentro de la arena si hay arena).
+function pisoApuntado() {
+  const d = direccion(), o = camara.position;
+  const h = Math.hypot(d.x, d.z) || 1e-3;
+  // Si apuntás a un enemigo, sale debajo de él; si no, la altura de tu mano en pantalla decide (arriba = más lejos).
+  const [cerca, lejosMax] = MANO_TIERRA.lejos;
+  let lejos = cerca + (lejosMax - cerca) * Math.min(1, Math.max(0, (0.85 - apunte.y) / 0.7));
+  if (typeof enemigos !== 'undefined') {
+    let mejor = 0.25;
+    for (const e of enemigos) {
+      if (e.vida <= 0) continue;
+      const hacia = pecho(e).sub(o), a = d.angleTo(hacia);
+      if (a < mejor) { mejor = a; lejos = Math.hypot(hacia.x, hacia.z) + 0.6; }
+    }
+  }
+  lejos = Math.max(cerca, Math.min(lejosMax, lejos));
+  const p = o.clone().addScaledVector(V(d.x / h, 0, d.z / h), lejos);
+  if (typeof ARENA !== 'undefined') { const r = Math.hypot(p.x - ARENA.x, p.z - ARENA.z), m = ARENA.r - 3; if (r > m) { p.x = ARENA.x + (p.x - ARENA.x) / r * m; p.z = ARENA.z + (p.z - ARENA.z) / r * m; } }
+  p.y = sueloEn(p.x, p.z);
+  return p;
+}
+
+// Dirección hacia la pared (peñasco, columna o borde) más cercana a menos de 35° de "dir"; null si no hay.
+function paredEnDireccion(desde, dir) {
+  let mejor = null, lejos = 30;
+  const mirar = (x, z) => {
+    const h = V(x - desde.x, 0, z - desde.z), l = h.length();
+    if (l < 1.5 || l > lejos || dir.angleTo(h) > 0.6) return;
+    lejos = l; mejor = h.normalize();
+  };
+  for (const q of penascos) if (q.alto > 1) mirar(q.x, q.z);
+  for (const b of bloques) if (!b.userData.suelto && b.position.y < 1.5) mirar(b.position.x, b.position.z);
+  return mejor;
+}
+function pasoLanzados(dt) {
+  for (const l of [...manoT.lanzados]) {
+    const e = l.e, p = e.g.position; l.t += dt;
+    l.v.y -= 16 * dt; p.addScaledVector(l.v, dt); p.y = Math.max(0, p.y);
+    e.vy = 0; e.empuje.set(0, 0, 0); e.aturdido = Math.max(e.aturdido, 0.5);
+    const c = pecho(e), rapido = l.v.length();
+    const contra = enPenasco(c, 0.9) || enPenasco(p.clone().setY(0.5), 0.9) || bloques.some(b => !b.userData.suelto && b.position.distanceTo(c) < 1.4) ||
+      (typeof ARENA !== 'undefined' && Math.hypot(p.x - ARENA.x, p.z - ARENA.z) > ARENA.r - 0.6);
+    if (!contra && !(p.y <= 0 && l.t > 0.25) && l.t < 2.5 && e.vida > 0) continue;
+    manoT.lanzados.splice(manoT.lanzados.indexOf(l), 1);
+    if (contra) { // ¡contra la pared!
+      if (typeof herir === 'function') herir(e, 22 + rapido * 0.6, { aturdir: 1.5 });
+      for (const b of bloques) if (!b.userData.suelto && b.position.distanceTo(c) < 1.8) { b.userData.suelto = true; b.userData.v.addScaledVector(l.v, 0.25); }
+      if (typeof caerSinApoyo === 'function') caerSinApoyo();
+      explotar(c, 2.2, 10);
+      emitir(70, c, { ...POLVO, vel: 4, sube: 1.5, radio: 0.8 });
+      soltarCascotes(16, c, 6, 0.1);
+      son('impactoRoca', c, 1); sacudida = Math.max(sacudida, 0.35);
+      e.empuje.copy(l.v).setY(0).multiplyScalar(-0.15); e.vy = 2;
+    } else {
+      if (typeof herir === 'function') herir(e, 8 + rapido * 0.4, { aturdir: 1 });
+      emitir(40, p.clone().setY(0.2), { ...POLVO, vel: 2.5, sube: 1, radio: 0.6 });
+      son('impactoRoca', p, 0.6); sacudida = Math.max(sacudida, 0.12);
+      e.empuje.copy(l.v).setY(0).multiplyScalar(0.3);
+    }
+  }
+}
+
+function pasoManoTierra(dt) {
+  pasoLanzados(dt);
+  if (!manoT.activa) return;
+  if (elemento !== 'tierra') { deshacerManoTierra(); return; }
+  manoT.t += dt; manoT.golpe -= dt;
+  if (manoT.t > MANO_TIERRA.dura) { deshacerManoTierra(); return; }
+  const S = MANO_TIERRA.escala(poderTierra());
+  const sube = Math.min(1, manoT.t / 0.45), sale = sube * sube * (3 - 2 * sube);
+  manoT.base.lerp(pisoApuntado(), 1 - Math.exp(-5 * dt));
+  // ejes de la cámara (horizontales): la mano de piedra mira para el mismo lado que la tuya
+  const der = V(1, 0, 0).applyQuaternion(camara.quaternion).setY(0).normalize(), fre = V(0, 0, -1).applyQuaternion(camara.quaternion).setY(0).normalize();
+  const w = mundo && mundo.length === 21 ? mundo : poseFalsa(gesto === 'puño');
+  const muñeca = manoT.base.clone().add(V(0, S * 0.04 - (1 - sale) * S * 0.25, 0));
+  const suave = manoT.ante ? 1 - Math.exp(-14 * dt) : 1;
+  for (let i = 0; i < 21; i++) {
+    // Como tu mano vista desde atrás: el pulgar a tu izquierda y los dedos se cierran para adelante, lejos tuyo
+    // (la cámara te ve de frente: su x va al revés que la tuya y su z crece alejándose de ella, o sea hacia vos).
+    const x = -(w[i].x - w[0].x), y = -(w[i].y - w[0].y), z = -(w[i].z - w[0].z);
+    const meta = muñeca.clone().addScaledVector(der, x * S).add(V(0, y * S, 0)).addScaledVector(fre, z * S);
+    meta.y = Math.max(meta.y, sueloEn(meta.x, meta.z) - S * 0.05);
+    manoT.puntos[i].lerp(meta, suave);
+  }
+  manoT.ante = true;
+  const P = manoT.puntos, M = new THREE.Matrix4(), q = new THREE.Quaternion(), arriba = V(0, 1, 0), d = V();
+  const ancho = S * 0.026;
+  HUESOS.forEach(([a, b], i) => {
+    d.copy(P[b]).sub(P[a]); const l = d.length() || 0.01;
+    q.setFromUnitVectors(arriba, d.divideScalar(l));
+    const r = ancho * GROSOR[i];
+    M.compose(P[a].clone().addScaledVector(d, -r * 0.3), q, V(r * 2, l + r * 0.6, r * 2)); manoT.malla.setMatrixAt(i, M);
+  });
+  // antebrazo que sale del piso y palma maciza
+  const piso = V(muñeca.x, sueloEn(muñeca.x, muñeca.z) - S * 0.06, muñeca.z), brazo = P[0].clone().sub(piso), lb = brazo.length() || 0.01;
+  q.setFromUnitVectors(arriba, brazo.divideScalar(lb)); M.compose(piso, q, V(ancho * 3.2, lb, ancho * 3.2)); manoT.malla.setMatrixAt(HUESOS.length, M);
+  const centro = [0, 5, 9, 13, 17].reduce((s, i) => s.add(P[i]), V()).multiplyScalar(0.2);
+  {
+    const ey = P[9].clone().sub(P[0]).normalize(), ex = P[5].clone().sub(P[17]); ex.addScaledVector(ey, -ex.dot(ey));
+    const anchoPalma = ex.length() + ancho * 1.6; ex.normalize();
+    const ez = V().crossVectors(ex, ey);
+    M.makeBasis(ex.multiplyScalar(anchoPalma), ey.multiplyScalar(P[0].distanceTo(P[9]) * 1.05), ez.multiplyScalar(ancho * 2.6));
+    M.setPosition(P[0].clone().addScaledVector(ey.clone().normalize(), -ancho * 0.4)); manoT.malla.setMatrixAt(HUESOS.length + 1, M);
+  }
+  [[3, 4], [7, 8], [11, 12], [15, 16], [19, 20]].forEach(([a, b], i) => {
+    d.copy(P[b]).sub(P[a]).normalize(); q.setFromUnitVectors(arriba, d);
+    const r = ancho * 0.75; M.compose(P[b].clone().addScaledVector(d, -r * 0.4), q, V(r * 1.6, ancho * 2.4, r * 1.6)); manoT.garras.setMatrixAt(i, M);
+  });
+  { // púas en los nudillos, para atrás del dorso
+    const dorso = V().crossVectors(P[5].clone().sub(P[0]), P[17].clone().sub(P[0])).normalize();
+    [5, 9, 13, 17].forEach((k, i) => {
+      d.copy(dorso).addScaledVector(P[k].clone().sub(P[0]).normalize(), 0.5).normalize(); q.setFromUnitVectors(arriba, d);
+      M.compose(P[k], q, V(ancho * 1.1, ancho * 1.9, ancho * 1.1)); manoT.garras.setMatrixAt(5 + i, M);
+    });
+  }
+  manoT.garras.instanceMatrix.needsUpdate = true; manoT.garras.visible = true;
+  manoT.malla.instanceMatrix.needsUpdate = true; manoT.malla.visible = true;
+  manoT.malla.computeBoundingSphere();
+
+  // polvo donde sale del piso
+  if (Math.random() < dt * (sube < 1 ? 60 : 10)) emitir(1, piso.clone().setY(sueloEn(piso.x, piso.z) + 0.2).add(V(al(-1, 1), 0, al(-1, 1)).multiplyScalar(S * 0.05)), { ...POLVO, vel: 1, sube: 1.2, radio: 0.3 });
+
+  const palma = centro.clone().lerp(P[9], 0.5);
+  manoT.vel.copy(palma).sub(manoT.palmaAntes).divideScalar(Math.max(dt, 1e-3)); manoT.palmaAntes.copy(palma);
+  if (typeof enemigos === 'undefined' || sube < 1) return;
+  const cerrada = gesto === 'puño';
+  // Agarrar: al cerrar, los que están entre los dedos quedan presos
+  if (cerrada && !manoT.cerrada) {
+    let cerca = null, mejor = S * 0.1 + 0.7;
+    for (const e of enemigos) { const dd = pecho(e).distanceTo(palma); if (e.vida > 0 && !e.jefe && !manoT.agarrados.length && dd < mejor) { mejor = dd; cerca = e; } }
+    if (cerca) { cerca.presoDesde = tiempo.value; manoT.agarrados.push(cerca); }
+    if (manoT.agarrados.length) { son('impactoRoca', palma, 0.6); sacudida = Math.max(sacudida, 0.1); }
+  }
+  // Apretar: los presos siguen a la palma y pierden vida
+  for (const e of [...manoT.agarrados]) {
+    if (e.vida <= 0) { manoT.agarrados.splice(manoT.agarrados.indexOf(e), 1); continue; }
+    e.g.position.lerp(palma.clone().setY(Math.max(0, palma.y - 0.9 * e.T.esc)), 1 - Math.exp(-12 * dt));
+    e.vy = 0; e.empuje.set(0, 0, 0); e.aturdido = Math.max(e.aturdido, 0.3);
+    // se zafa solo (la mole antes): no se puede tener preso para siempre
+    if (tiempo.value - e.presoDesde > MANO_TIERRA.suelta / (e.tipo === 'mole' ? 2 : 1)) {
+      manoT.agarrados.splice(manoT.agarrados.indexOf(e), 1); e.vy = 3; e.aturdido = 0;
+      soltarCascotes(6, pecho(e), 3, 0.08); son('arrancarRoca', pecho(e), 0.6); continue;
+    }
+    if (cerrada) { e.vida -= 7 * dt; if (Math.random() < dt * 8) soltarCascotes(1, pecho(e), 2, 0.06); }
+  }
+  // Lanzar: al abrir, salen despedidos para donde movías la mano (o para adelante) y buscan la pared más cercana en esa dirección
+  if (!cerrada && manoT.cerrada && manoT.agarrados.length) {
+    const hv = manoT.vel.clone().setY(0);
+    for (const e of manoT.agarrados) {
+      let dir = hv.length() > 2.5 ? hv.clone().normalize() : e.g.position.clone().sub(camara.position).setY(0).normalize();
+      dir = paredEnDireccion(e.g.position, dir) || dir;
+      const vel = 17 + Math.min(9, manoT.vel.length() * 0.35);
+      manoT.lanzados.push({ e, v: dir.multiplyScalar(vel).add(V(0, 3.5, 0)), t: 0 });
+      if (typeof herir === 'function') herir(e, 6, { aturdir: 2 });
+    }
+    manoT.agarrados = [];
+    son('lanzaRoca', palma, 1); sacudida = Math.max(sacudida, 0.15);
+  }
+  // Manotazo: palma abierta bajando rápido contra el piso
+  if (gesto === 'palma' && manoT.golpe <= 0 && manoT.vel.y < -S * 0.45 && palma.y - sueloEn(palma.x, palma.z) < S * 0.08) {
+    manoT.golpe = 0.7;
+    const k = S / 18, en = palma.clone().setY(sueloEn(palma.x, palma.z) + 0.2);
+    if (typeof herirZona === 'function') herirZona(en, 2.2 * k, 18 + 12 * k, { fuerza: 10 * k, aturdir: 1.2 });
+    explotar(en, 2.5 * k, 10 * k);
+    emitir(90, en, { ...POLVO, vel: 5 * k, sube: 1.5, radio: 1.5 * k });
+    soltarCascotes(18, en, 7, 0.1);
+    marca(disco, en.clone().setY(en.y - 0.17), 0x2b2015, 0.7, 2 * k, 8);
+    son('impactoRoca', en, 1); sacudida = Math.max(sacudida, 0.35);
+  }
+  manoT.cerrada = cerrada;
+}
+// --- Tierra: escultor (tecla G sostenida, con tierra) ---
+// Al apretar G, el piso que mirás se pega a tu mano. Subís la mano: la tierra sube con ella.
+// Mano al costado: se estira en pared. Palma abierta: rampa que sube alejándose de vos.
+// Soltás G: se endurece. Lo esculpido choca, se pisa (también los peñascos) y se puede cortar como un risco.
+// Si lo levantás debajo tuyo te sube; si crece rápido debajo de un enemigo, lo revolea.
+const ESCULTOR = { alto: p => 2 + p * 0.6, largo: p => 3 + p, radio: 1.1, grosor: 0.9, max: 6, paso: 0.6 };
+const esculturas = []; // { malla, tipo, c, ux, uz, wx, wz, ancho, fondo, alto, base, pes, ajena }
+const esculturasVivas = []; // formas que el rival está esculpiendo ahora (duelo, combate/66): se pisan igual
+const escultor = { activo: false, ancla: V(), x0: 0, y0: 0, dist: 10, frente: V(), lado: V(), alto: 0, antes: 0, s: null, lanzados: new Set() };
+const rayoEscultor = new THREE.Raycaster(), planoPiso = new THREE.Plane(V(0, 1, 0), 0);
+let matEscultura = null; // se arma al usarlo: pintarPiedra vive en combate/12-mapa.js
+const materialEscultura = () => matEscultura || (matEscultura = (typeof pintarPiedra === 'function' ? pintarPiedra : m => m)(new THREE.MeshStandardMaterial({ color: 0x7a6152, roughness: 0.95 }), { escala: 0.3 }));
+
+// Piedra en capas, en metros: la base queda pegada al piso y los costados se ondulan por estratos.
+function geoEscultura(tipo, ancho, alto, fondo) {
+  const g = tipo === 'pilar' ? new THREE.CylinderGeometry(0.44, 0.5, 1, 13, 7)
+    : new THREE.BoxGeometry(1, 1, 1, Math.max(2, Math.round(ancho * 1.4)), 7, tipo === 'rampa' ? Math.max(3, Math.round(fondo * 1.2)) : 2);
+  g.translate(0, 0.5, 0);
+  const p = g.attributes.position, v = V();
+  for (let i = 0; i < p.count; i++) {
+    v.fromBufferAttribute(p, i);
+    if (tipo === 'rampa') v.y *= v.z + 0.5;
+    v.x *= ancho; v.z *= fondo; v.y *= Math.max(0.05, alto);
+    if (v.y > 0.05) {
+      const estrato = Math.round(v.y * 2.4) / 2.4;
+      v.x += 0.13 * ruido(v.x * 0.9 + 4.1, estrato * 1.3, v.z * 0.9);
+      v.z += 0.13 * ruido(v.z * 0.8, estrato * 1.1 + 2.7, v.x * 0.7);
+      v.y += (estrato - v.y) * 0.2;
+    }
+    p.setXYZ(i, v.x, v.y, v.z);
+  }
+  g.computeVertexNormals(); g.computeBoundingBox();
+  return g;
+}
+
+// Alto del techo de una escultura en (x, z), o -1 si el punto está afuera.
+function altoEscultura(s, x, z) {
+  const dx = x - s.c.x, dz = z - s.c.z;
+  if (s.tipo === 'pilar') return Math.hypot(dx, dz) < s.ancho / 2 ? s.base + s.alto : -1;
+  const lx = dx * s.ux + dz * s.uz, lz = dx * s.wx + dz * s.wz;
+  if (Math.abs(lx) > s.ancho / 2 || Math.abs(lz) > s.fondo / 2) return -1;
+  return s.base + (s.tipo === 'rampa' ? s.alto * (lz / s.fondo + 0.5) : s.alto);
+}
+// Piso extra bajo el jugador: esculturas y peñascos a los que se puede subir (escalón de 0,6 m; más alto hay que saltar).
+function pisoEsculpido(x, z, pies) {
+  let piso = 0;
+  const probar = h => { if (h > piso && h <= pies + ESCULTOR.paso) piso = h; };
+  for (const s of esculturas) probar(altoEscultura(s, x, z));
+  if (escultor.s) probar(altoEscultura(escultor.s, x, z));
+  for (const s of esculturasVivas) probar(altoEscultura(s, x, z));
+  for (const q of penascos) if (!q.escultura && Math.hypot(x - q.x, z - q.z) < q.r) probar(q.alto);
+  return piso;
+}
+
+function empezarEscultura() {
+  rayoEscultor.setFromCamera(new THREE.Vector2(apunte.x * 2 - 1, 1 - apunte.y * 2), camara);
+  const yo = V(camara.position.x, 0, camara.position.z);
+  const punto = V();
+  if (!rayoEscultor.ray.intersectPlane(planoPiso, punto) || plano(punto, yo) > 22) {
+    const d = rayoEscultor.ray.direction.clone().setY(0).normalize();
+    punto.copy(yo).addScaledVector(d, 22);
+  }
+  if (typeof ARENA !== 'undefined' && plano(punto, ARENA) > ARENA.r - 1.5) { const d = plano(punto, ARENA); punto.set(ARENA.x + (punto.x - ARENA.x) / d * (ARENA.r - 1.5), 0, ARENA.z + (punto.z - ARENA.z) / d * (ARENA.r - 1.5)); }
+  const e = escultor;
+  e.activo = true; e.ancla.copy(punto); e.ancla.y = sueloEn(punto.x, punto.z);
+  e.x0 = apunte.x; e.y0 = apunte.y; e.dist = Math.max(2, plano(punto, yo));
+  e.frente.copy(punto).sub(yo).setY(0); if (e.frente.lengthSq() < 0.01) e.frente.set(-Math.sin(camara.rotation.y), 0, -Math.cos(camara.rotation.y)); e.frente.normalize();
+  e.lado.set(-e.frente.z, 0, e.frente.x);
+  e.alto = 0; e.antes = 0; e.lanzados.clear();
+  son('arrancarRoca', punto, 0.7);
+  emitir(25, V(punto.x, 0.2, punto.z), { ...POLVO, vel: 1.6, sube: 1.2, radio: 1 });
+  marca(disco, V(punto.x, 0, punto.z), 0x2b2015, 0.5, 1.4, 3);
+}
+
+// Forma según la mano: tipo, medidas y orientación (u = a lo largo, w = a lo ancho).
+function formaEscultura(e, p) {
+  const lat = (apunte.x - e.x0) * e.dist * 1.6; // metros al costado
+  const tipo = Math.abs(lat) > 1.3 ? 'pared' : gesto === 'palma' ? 'rampa' : 'pilar';
+  const s = { tipo, alto: e.alto, base: e.ancla.y, c: e.ancla.clone(), ux: 1, uz: 0, wx: 0, wz: 1, ancho: 2 * ESCULTOR.radio, fondo: 2 * ESCULTOR.radio, giro: 0 };
+  if (tipo === 'pared') {
+    const u = e.lado.clone().multiplyScalar(Math.sign(lat)), largo = Math.min(ESCULTOR.largo(p), Math.abs(lat) + 1);
+    s.c.addScaledVector(u, largo / 2 - 0.5); s.ancho = largo; s.fondo = ESCULTOR.grosor;
+    s.giro = Math.atan2(-u.z, u.x);
+  } else if (tipo === 'rampa') {
+    s.ancho = 2.6; s.fondo = Math.max(2.5, e.alto * 2.4);
+    s.c.addScaledVector(e.frente, s.fondo / 2);
+    s.giro = Math.atan2(e.frente.x, e.frente.z);
+  }
+  s.ux = Math.cos(s.giro); s.uz = -Math.sin(s.giro); s.wx = Math.sin(s.giro); s.wz = Math.cos(s.giro);
+  return s;
+}
+
+// Arma la malla de una forma y la pone en la escena (también la usa el duelo para la del rival).
+function crearMallaEscultura(s) {
+  s.malla = new THREE.Mesh(geoEscultura(s.tipo, s.ancho, s.alto, s.fondo), materialEscultura());
+  s.malla.position.set(s.c.x, s.base - 0.05, s.c.z); s.malla.rotation.y = s.giro;
+  s.malla.castShadow = s.malla.receiveShadow = true; escena.add(s.malla);
+  return s.malla;
+}
+
+function pasoEscultor(dt) {
+  const e = escultor;
+  const quiere = elemento === 'tierra' && teclas.KeyG && !manoT.activa;
+  if (quiere && !e.activo) {
+    if (!disponible('escultor')) return;
+    empezarEscultura();
+  }
+  if (!e.activo) return;
+  if (!quiere) return endurecer();
+  const p = poderTierra();
+  const sube = Math.max(0, (e.y0 - apunte.y) / 0.4); // subir la mano 40% de la pantalla = el alto máximo
+  const meta = Math.min(1, sube) * ESCULTOR.alto(p);
+  e.alto += (meta - e.alto) * Math.min(1, dt * 9);
+  const rapidez = Math.min(9, (e.alto - e.antes) / Math.max(dt, 1e-3)); e.antes = e.alto; // tope: te sube con un saltito, no te catapulta
+  const s = formaEscultura(e, p);
+  const viejo = e.s;
+  // Rehace la malla solo si la forma cambió algo (son pocos vértices).
+  if (!viejo || viejo.tipo !== s.tipo || Math.abs(viejo.alto - s.alto) > 0.03 || Math.abs(viejo.ancho - s.ancho) > 0.05 || Math.abs(viejo.fondo - s.fondo) > 0.05 || Math.abs(viejo.giro - s.giro) > 0.01) {
+    if (viejo && viejo.malla) { escena.remove(viejo.malla); viejo.malla.geometry.dispose(); }
+    if (s.alto > 0.06) crearMallaEscultura(s);
+    e.s = s;
+  }
+  // Mientras crece: polvo y temblor en el borde.
+  if (rapidez > 0.6) {
+    emitir(2, V(e.s.c.x + al(-1, 1), 0.2, e.s.c.z + al(-1, 1)), { ...POLVO, vel: 1.4, sube: 1.5, radio: 0.8 });
+    sacudida = Math.max(sacudida, Math.min(0.08, rapidez * 0.01));
+  }
+  // Lo que está encima sube con la tierra: vos te subís; un enemigo sale revoleado si crece rápido.
+  const pies = camara.position.y - 1.7, techo = altoEscultura(e.s, camara.position.x, camara.position.z);
+  if (techo >= 0 && pies <= techo + 0.3 && rapidez > 0) velY = Math.max(velY, rapidez * 0.9);
+  if (typeof enemigos !== 'undefined') for (const en of enemigos) {
+    if (en.vida <= 0 || e.lanzados.has(en)) continue;
+    if (altoEscultura(e.s, en.g.position.x, en.g.position.z) < 0) continue;
+    if (rapidez > 3) {
+      e.lanzados.add(en);
+      herir(en, 5 + rapidez, { aturdir: 0.6, sube: 4 + rapidez * 0.5 });
+      emitir(20, en.g.position.clone().setY(0.5), { ...POLVO, vel: 2.5, sube: 2, radio: 0.5 });
+    } else if (en.g.position.y < e.s.alto) {
+      // Crecer despacio lo empuja afuera.
+      const fuera = en.g.position.clone().sub(e.s.c).setY(0); if (fuera.lengthSq() < 0.01) fuera.copy(e.frente); fuera.normalize();
+      en.g.position.addScaledVector(fuera, 3 * dt);
+    }
+  }
+}
+
+function endurecer() {
+  const e = escultor, s = e.s;
+  e.activo = false; e.s = null;
+  if (!s || !s.malla || s.alto < 0.4) { if (s && s.malla) { escena.remove(s.malla); s.malla.geometry.dispose(); } return; }
+  recargar('escultor');
+  fijarEscultura(s);
+}
+
+// Fija una forma ya con malla: peñascos para chocar, cortable, polvo y tope de 6 (por dueño). La usa el duelo para la del rival (s.ajena).
+function fijarEscultura(s) {
+  const m = s.malla; m.updateMatrixWorld();
+  // Choca como un peñasco: un círculo para el pilar, una fila de círculos para la pared; la rampa se pisa y no frena.
+  s.pes = [];
+  const alto = s.base + s.alto;
+  if (s.tipo === 'pilar') s.pes.push({ x: s.c.x, z: s.c.z, r: ESCULTOR.radio, alto, malla: m, escultura: s });
+  else if (s.tipo === 'pared') {
+    const n = Math.max(2, Math.ceil(s.ancho / 0.9));
+    for (let i = 0; i < n; i++) {
+      const t = (i + 0.5) / n - 0.5;
+      s.pes.push({ x: s.c.x + s.ux * t * s.ancho, z: s.c.z + s.uz * t * s.ancho, r: ESCULTOR.grosor / 2 + 0.15, alto, malla: m, escultura: s });
+    }
+  }
+  penascos.push(...s.pes);
+  m.userData.escultura = s; m.userData.penascos = s.pes; if (s.pes.length === 1) m.userData.penasco = s.pes[0];
+  cortables.push(m); esculturas.push(s);
+  son('muroTierra', s.c, 1);
+  emitir(30, V(s.c.x, 0.3, s.c.z), { ...POLVO, vel: 2.4, sube: 1.6, radio: Math.max(s.ancho, s.fondo) / 2 });
+  soltarCascotes(6, V(s.c.x, 0.3, s.c.z), 3, 0.07);
+  sacudida = Math.max(sacudida, 0.1);
+  while (esculturas.filter(x => !!x.ajena === !!s.ajena).length > ESCULTOR.max) deshacerEscultura(esculturas.find(x => !!x.ajena === !!s.ajena));
+}
+
+function deshacerEscultura(s) {
+  esculturas.splice(esculturas.indexOf(s), 1);
+  for (const q of s.pes || []) { const i = penascos.indexOf(q); if (i >= 0) penascos.splice(i, 1); }
+  const m = s.malla, i = cortables.indexOf(m);
+  if (i >= 0) cortables.splice(i, 1);
+  escena.remove(m); m.geometry.dispose();
+  emitir(35, V(s.c.x, 0.5, s.c.z), { ...POLVO, vel: 2, sube: 1.5, radio: Math.max(s.ancho, s.fondo) / 2 });
+  soltarCascotes(10, V(s.c.x, s.base + s.alto * 0.5, s.c.z), 4, 0.1);
+}
+// --- Agilidad: base del movimiento fluido (vale para los 4 elementos) ---
+// Inercia (90-bucle.js usa velPiso), salto con tolerancia, salto corto/largo según cuánto apretás,
+// caída más rápida que la subida, balanceo al correr y hundida al aterrizar (solo en la vista).
+const AGIL = {
+  caminar: 6, correr: 11,
+  acelera: 14, frena: 10, aire: 3,   // qué tan rápido llega a la velocidad pedida (más = más seco)
+  // Salto propio: 10% más alto y 10% más rápido que el original (7 / 16 / 24) — Tomi 02/12: son ágiles.
+  salto: 8.47, sube: 21.3, cae: 32, cortar: 0.45, // soltar Espacio subiendo corta el salto
+  cuelga: 0.7, cumbre: 2,           // cerca de la cumbre la gravedad afloja: se siente el vuelo (no lineal)
+  otros: [16, 24],                    // gravedad para lo que no es tu salto (pilar del escultor, explosión de fuego)
+  coyote: 0.12, guardado: 0.15,       // saltar apenas después de salir del borde / apretar antes de tocar el piso
+};
+const velPiso = V();
+const agil = { enPiso: true, sinPiso: 0, pedido: 0, espacio: false, fase: 0, hundida: 0, vh: 0, vista: V(),
+  propio: false, lanzado: 0, fovAire: 0, apretado: -1, cargaTierra: 0, caida: 0 };
+// Salto cargado de tierra: Espacio sostenido en el piso carga; al soltar, un pilar te empuja desde abajo.
+const SALTO_TIERRA = { toque: 0.2, llena: 0.9, sube: [9.5, 19.5], lejos: [4, 16], alto: [1.4, 3.6], incl: [0.45, 0.75], sube_t: [0.1, 0.16], borde: 2.5 }; // catapulta: pilar en diagonal que te tira al salir
+const r3 = n => Math.round(n * 1000) / 1000;
+const replicandoAhora = () => typeof replicando !== 'undefined' && replicando; // duelo (combate/65)
+
+function pasoAgil(dt, piso) {
+  const apreto = teclas.Space && !agil.espacio, solto = !teclas.Space && agil.espacio; agil.espacio = !!teclas.Space;
+  pasoPilaresSalto(dt);
+  if (pasoTrepar(dt) || pasoSaltar(dt)) { agil.apretado = -1; agil.cargaTierra = 0; return; }
+  // Con tierra, Espacio en el piso no salta al apretar: al soltar rápido es el salto común, sostenido carga el pilar.
+  const tierra = elemento === 'tierra';
+  if (tierra && apreto && agil.enPiso) agil.apretado = 0;
+  else if (apreto) agil.pedido = AGIL.guardado;
+  if (agil.apretado >= 0) {
+    agil.apretado += dt;
+    agil.cargaTierra = Math.min(1, Math.max(0, (agil.apretado - SALTO_TIERRA.toque) / SALTO_TIERRA.llena));
+    if (!agil.enPiso || !tierra) { agil.apretado = -1; agil.cargaTierra = 0; } // se cayó de un borde o cambió de elemento
+    else if (solto) {
+      if (agil.apretado < SALTO_TIERRA.toque) agil.pedido = AGIL.guardado;
+      else { const f = V(-Math.sin(camara.rotation.y), 0, -Math.cos(camara.rotation.y)); saltoDeTierra(agil.cargaTierra, r3(f.x), r3(f.z)); }
+      agil.apretado = -1; agil.cargaTierra = 0;
+    }
+  }
+  agil.pedido -= dt;
+  agil.sinPiso = agil.enPiso ? 0 : agil.sinPiso + dt;
+  if (agil.pedido > 0 && (agil.enPiso || agil.sinPiso < AGIL.coyote) && velY <= 0.01) {
+    velY = AGIL.salto; agil.pedido = 0; agil.enPiso = false; agil.sinPiso = AGIL.coyote;
+    agil.saltando = !!teclas.Space; agil.propio = true; despegar(0.6);
+  }
+  if (velY <= 0) agil.saltando = false;
+  // Solo tu propio salto se corta (no el pilar del escultor ni la explosión de fuego).
+  if (agil.saltando && !teclas.Space) velY = Math.min(velY, AGIL.salto * AGIL.cortar + (velY - AGIL.salto * AGIL.cortar) * 0.2);
+  const antes = velY;
+  // Gravedad: tu salto sube rápido, flota un instante en la cumbre y cae con todo (como un golpe de Hulk).
+  let g = agil.propio ? (velY > 0 ? AGIL.sube : AGIL.cae) : AGIL.otros[velY > 0 ? 0 : 1];
+  if (agil.propio && Math.abs(velY) < AGIL.cumbre) g *= AGIL.cuelga + (1 - AGIL.cuelga) * Math.abs(velY) / AGIL.cumbre;
+  velY -= g * dt;
+  camara.position.y = Math.max(piso, camara.position.y + velY * dt);
+  const toca = camara.position.y <= piso + 0.01;
+  if (toca && velY < 0) {
+    if (!agil.enPiso) aterrizar(-antes);
+    velY = 0;
+  }
+  agil.enPiso = toca && velY <= 0;
+  if (agil.enPiso) { agil.propio = false; agil.lanzado = 0; }
+  // Campo de visión en el aire: se abre al despegar y más cuanto más rápido caés.
+  agil.fovAire += ((agil.enPiso ? 0 : Math.min(9, Math.max(0, -velY) * 0.45)) - agil.fovAire) * Math.min(1, dt * 8);
+
+  // Vista: balanceo al caminar/correr y resorte del aterrizaje. dibujar() lo suma y lo saca.
+  const v = Math.hypot(velPiso.x, velPiso.z), k = agil.enPiso ? Math.min(1, v / AGIL.correr) : 0;
+  agil.fase += v * dt * 1.15;
+  agil.vh += (-agil.hundida * 90 - agil.vh * 14) * dt; agil.hundida += agil.vh * dt;
+  if (Math.abs(agil.hundida) < 1e-4 && Math.abs(agil.vh) < 1e-3) agil.hundida = agil.vh = 0;
+  const lado = Math.sin(agil.fase) * 0.035 * k, sube = -Math.abs(Math.cos(agil.fase)) * 0.06 * k;
+  const agacha = agil.cargaTierra > 0 || agil.apretado > SALTO_TIERRA.toque * 0.5 ? 0.12 + 0.3 * agil.cargaTierra : 0; // cargando: se agacha
+  agil.agacha = (agil.agacha || 0) + (agacha - (agil.agacha || 0)) * Math.min(1, dt * 12);
+  agil.vista.set(Math.cos(camara.rotation.y) * lado, sube - agil.hundida - agil.agacha, -Math.sin(camara.rotation.y) * lado);
+}
+
+// Despegue: la vista se hunde un pelo y rebota hacia arriba (resorte), y el campo de visión patea.
+function despegar(fuerza) {
+  agil.hundida = 0.05 + 0.08 * fuerza; agil.vh = -2.5 - 3 * fuerza;
+  agil.fovAire = Math.max(agil.fovAire, 3 + 6 * fuerza);
+}
+
+// Aterrizaje: cuanto más rápido caés, más se hunde la vista; caídas fuertes sacuden, levantan polvo y suenan.
+function aterrizar(v) {
+  if (v > 4) { agil.hundida = Math.min(0.42, v * 0.022); agil.vh = 0; }
+  if (v > 11) {
+    const k = Math.min(1, (v - 11) / 10), pie = V(camara.position.x, camara.position.y - 1.7 + 0.1, camara.position.z);
+    sacudida = Math.max(sacudida, 0.08 + 0.17 * k);
+    emitir(Math.round(10 + 30 * k), pie, { ...POLVO, vel: 2 + 3 * k, radio: 0.6 });
+    son('caer', null, 0.4 + 0.6 * k);
+    if (agil.lanzado > 0.35) golpeDeTierra(agil.lanzado, [r3(pie.x), r3(pie.y), r3(pie.z)]);
+  }
+}
+
+// Al caer de un salto cargado fuerte: mini cataclismo. Ondas en círculos, el piso se raja hacia afuera,
+// losas que saltan inclinadas, cascotes y un estruendo; voltea a los que están cerca (Hulk).
+const losas = [], grietasSuelo = [], texGrietas = [];
+let geoLosa = null;
+function texturaGrietas() {
+  if (texGrietas.length >= 3) return texGrietas[Math.floor(Math.random() * 3)];
+  const cv = document.createElement('canvas'); cv.width = cv.height = 512;
+  const g = cv.getContext('2d'), C = 256;
+  const centro = g.createRadialGradient(C, C, 0, C, C, 95);
+  centro.addColorStop(0, 'rgba(30,20,12,0.95)'); centro.addColorStop(0.6, 'rgba(45,32,20,0.6)'); centro.addColorStop(1, 'rgba(60,45,30,0)');
+  g.fillStyle = centro; g.fillRect(0, 0, 512, 512);
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  const raja = (x, y, a, largo, ancho, hijos) => { // grieta quebrada que se afina y se ramifica
+    g.beginPath(); g.moveTo(x, y);
+    const pasos = Math.max(3, Math.round(largo / 18));
+    for (let i = 0; i < pasos; i++) {
+      a += (Math.random() - 0.5) * 0.7; const d = largo / pasos;
+      x += Math.cos(a) * d; y += Math.sin(a) * d; g.lineTo(x, y);
+      if (hijos > 0 && Math.random() < 0.22) raja(x, y, a + (Math.random() < 0.5 ? -1 : 1) * (0.5 + Math.random() * 0.6), largo * 0.4, ancho * 0.55, hijos - 1);
+    }
+    g.strokeStyle = 'rgba(20,13,8,0.95)'; g.lineWidth = ancho; g.stroke();
+  };
+  const n = 13 + Math.floor(Math.random() * 5);
+  for (let i = 0; i < n; i++) { const a = i / n * 6.283 + Math.random() * 0.3; raja(C + Math.cos(a) * 40, C + Math.sin(a) * 40, a, 150 + Math.random() * 60, 7, 2); }
+  for (const r of [90, 150, 205]) { // anillos rotos: arcos sueltos alrededor
+    for (let a = Math.random(); a < 6.28; a += 0.5 + Math.random() * 0.6) {
+      g.beginPath(); g.arc(C, C, r + (Math.random() - 0.5) * 12, a, a + 0.25 + Math.random() * 0.35);
+      g.strokeStyle = 'rgba(25,17,10,' + (0.9 - r / 400) + ')'; g.lineWidth = 5 - r / 70; g.stroke();
+    }
+  }
+  const t = new THREE.CanvasTexture(cv); texGrietas.push(t); return t;
+}
+function golpeDeTierra(c, pie) {
+  const p = V().fromArray(pie), radio = 3.5 + 4.5 * c;
+  // El piso rajado queda un rato y se desvanece.
+  const gr = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: texturaGrietas(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+  gr.rotation.set(-Math.PI / 2, 0, Math.random() * 6.28); gr.position.set(p.x, p.y + 0.03, p.z); gr.scale.setScalar(radio * 2.2);
+  escena.add(gr); grietasSuelo.push({ m: gr, t: 0 });
+  // Ondas en círculos: tres anillos que salen uno detrás del otro.
+  marca(anillo, p, 0xe8d2a8, 0.9, 0.6, 0.45, radio * 2.2, p.y + 0.05);
+  marca(anillo, p, 0xc9a77a, 0.75, 0.4, 0.7, radio * 1.5, p.y + 0.05);
+  marca(anillo, p, 0x8a6a48, 0.6, 0.3, 1, radio, p.y + 0.05);
+  // Losas del piso que saltan inclinadas hacia afuera, en dos rondas.
+  if (!geoLosa) geoLosa = new THREE.BoxGeometry(1, 0.28, 0.75, 2, 1, 2);
+  const mat = typeof materialEscultura === 'function' ? materialEscultura() : matRoca;
+  const nl = Math.round(8 + 12 * c);
+  for (let i = 0; i < nl; i++) {
+    const a = i / nl * 6.283 + al(-0.2, 0.2), r = (i % 2 ? 0.55 : 0.9) * radio * al(0.85, 1.1);
+    const m = new THREE.Mesh(geoLosa, mat); m.castShadow = m.receiveShadow = true;
+    m.scale.set(al(0.7, 1.4) * (0.8 + 0.4 * c), al(0.8, 1.3), al(0.7, 1.2));
+    m.position.set(p.x + Math.cos(a) * r, p.y - 0.4, p.z + Math.sin(a) * r);
+    m.rotation.order = 'YXZ'; m.rotation.y = -a + Math.PI / 2;
+    escena.add(m);
+    losas.push({ m, t: -r / 22, y0: p.y, sube: al(0.05, 0.3) * (0.6 + 0.6 * c), incl: -al(0.3, 0.7), dura: al(4, 6) }); // la onda llega antes a las de adentro
+  }
+  // Polvo en anillo y cascotes que vuelan.
+  for (let k = 0; k < 14; k++) { const a = k / 14 * 6.283; emitir(Math.round(2 + 3 * c), V(p.x + Math.cos(a) * radio * 0.6, p.y + 0.2, p.z + Math.sin(a) * radio * 0.6), { ...POLVO, vel: 2 + 3 * c, sube: 2, radio: 0.7 }); }
+  emitir(Math.round(25 + 25 * c), p.clone().setY(p.y + 0.2), { ...POLVO, vel: 5 + 3 * c, radio: 1.4 });
+  soltarCascotes(Math.round(8 + 14 * c), p.clone().setY(p.y + 0.2), 5 + 4 * c, 0.3);
+  // Estruendo: golpe seco, roca que se parte y retumbe que se apaga.
+  son('aplastar', p, 0.7 + 0.3 * c); son('impactoRoca', p, 0.8 + 0.2 * c); son('caer', p, 1);
+  setTimeout(() => son('puas', p, 0.5 + 0.4 * c), 90);
+  setTimeout(() => son('muroTierra', p, 0.6 + 0.4 * c), 170);
+  sacudida = Math.max(sacudida, 0.22 + 0.2 * c);
+  if (!replicandoAhora()) herirZona(p, 2.5 + 3 * c, 8 + 16 * c, { sube: 5 + 5 * c, aturdir: 0.6 });
+}
+function pasoCataclismo(dt) {
+  for (let i = losas.length - 1; i >= 0; i--) {
+    const l = losas[i]; l.t += dt;
+    if (l.t < 0) continue;
+    const u = Math.min(1, l.t / 0.12);
+    if (l.t < l.dura) { l.m.position.y = l.y0 - 0.4 + (0.4 + l.sube) * (1 - Math.pow(1 - u, 3)); l.m.rotation.x = l.incl * u; }
+    else l.m.position.y -= dt * 0.6; // se hunde despacio
+    if (l.t > l.dura + 1) { escena.remove(l.m); losas.splice(i, 1); }
+  }
+  for (let i = grietasSuelo.length - 1; i >= 0; i--) {
+    const g = grietasSuelo[i]; g.t += dt;
+    g.m.material.opacity = Math.min(1, Math.max(0, (9 - g.t) / 2));
+    if (g.t > 9) { escena.remove(g.m); g.m.geometry.dispose(); g.m.material.dispose(); grietasSuelo.splice(i, 1); }
+  }
+}
+
+// --- Salto cargado de tierra (catapulta) ---
+// Un pilar sale del piso EN DIAGONAL, desde atrás tuyo hacia donde mirás, y te tira en el mismo momento
+// en que sale (Tomi 02/12: esa es la gracia). Después queda plantado inclinado como una escultura
+// (se pisa, choca, se corta; tope compartido con el escultor).
+const pilaresSalto = [];
+function saltoDeTierra(c, fx, fz) {
+  const pie = V(camara.position.x, camara.position.y - 1.7, camara.position.z), largo = SALTO_TIERRA.alto[0] + (SALTO_TIERRA.alto[1] - SALTO_TIERRA.alto[0]) * c;
+  const d = Math.hypot(fx, fz) > 0.01 ? V(fx, 0, fz).normalize() : V(0, 0, -1);
+  const incl = SALTO_TIERRA.incl[0] + (SALTO_TIERRA.incl[1] - SALTO_TIERRA.incl[0]) * c; // más carga, más acostado
+  const base = pie.clone().addScaledVector(d, -0.6); // nace un poco atrás tuyo: su punta te agarra de abajo
+  const alto = largo * Math.cos(incl), corre = largo * Math.sin(incl);
+  const s = { tipo: 'pilar', salto: true, alto, base: pie.y, c: base.clone().addScaledVector(d, corre / 2), ux: 1, uz: 0, wx: 0, wz: 1, ancho: 2 * ESCULTOR.radio, fondo: 2 * ESCULTOR.radio, giro: 0 };
+  s.malla = new THREE.Mesh(geoEscultura('pilar', s.ancho, largo, s.fondo), materialEscultura());
+  s.malla.castShadow = s.malla.receiveShadow = true;
+  s.malla.position.set(base.x, pie.y - 0.25, base.z); s.malla.rotation.order = 'YXZ';
+  s.malla.rotation.set(incl, Math.atan2(d.x, d.z), 0); s.malla.scale.y = 0.01; escena.add(s.malla);
+  const p = { s, t: 0, sube: SALTO_TIERRA.sube_t[0] + (SALTO_TIERRA.sube_t[1] - SALTO_TIERRA.sube_t[0]) * c, c, ajena: replicandoAhora() };
+  pilaresSalto.push(p);
+  emitir(Math.round(14 + 26 * c), base.clone().setY(pie.y + 0.1), { ...POLVO, vel: 2 + 3 * c, radio: 0.9 });
+  soltarCascotes(Math.round(4 + 7 * c), base.clone().setY(pie.y + 0.2), 3 + 3 * c, 0.2);
+  marca(anillo, base, 0xc9a77a, 0.7, 0.6, 0.45, 4 + 4 * c, pie.y + 0.05);
+  // Sale rugiendo y empuja en el mismo instante.
+  son('arrancarRoca', pie, 0.7 + 0.3 * c); son('empujarMuro', pie, 0.8 + 0.2 * c); son('saltoAire', pie, 0.5 + 0.4 * c);
+  sacudida = Math.max(sacudida, 0.1 + 0.12 * c);
+  if (p.ajena) return; // en el duelo: el otro ve el pilar, a vos no te mueve
+  herirZona(pie.clone().setY(pie.y + 0.5), 1.6, 4 + 6 * c, { sube: 5 + 5 * c }); // al que estaba al lado lo revolea
+  const vy = SALTO_TIERRA.sube[0] + (SALTO_TIERRA.sube[1] - SALTO_TIERRA.sube[0]) * c;
+  let h = SALTO_TIERRA.lejos[0] + (SALTO_TIERRA.lejos[1] - SALTO_TIERRA.lejos[0]) * c;
+  // Límite: que caiga adentro de la arena (con margen), achicando lo lejos que va.
+  const arriba = vy * vy / (2 * AGIL.sube), vuelo = (vy / AGIL.sube + Math.sqrt(2 * arriba / AGIL.cae)) * 1.15;
+  const px = camara.position.x - ARENA.x, pz = camara.position.z - ARENA.z, R = ARENA.r - SALTO_TIERRA.borde;
+  const b = px * d.x + pz * d.z, cc = px * px + pz * pz - R * R, lugar = Math.max(0, -b + Math.sqrt(Math.max(0, b * b - cc)));
+  h = Math.min(h, lugar / vuelo);
+  velY = vy; velPiso.set(d.x * h, 0, d.z * h);
+  agil.enPiso = false; agil.sinPiso = AGIL.coyote; agil.propio = true; agil.saltando = false; agil.lanzado = c;
+  despegar(0.7 + 0.6 * c);
+}
+function pasoPilaresSalto(dt) {
+  for (let i = pilaresSalto.length - 1; i >= 0; i--) {
+    const p = pilaresSalto[i]; p.t += dt;
+    const u = Math.min(1, p.t / p.sube);
+    p.s.malla.scale.y = Math.max(0.01, 1 - Math.pow(1 - u, 2.2)); // sale de golpe y frena arriba
+    if (Math.random() < dt * 40) emitir(1, V(p.s.c.x + al(-1, 1), p.s.base + 0.2, p.s.c.z + al(-1, 1)), { ...POLVO, vel: 1.5, sube: 1.5, radio: 0.6 });
+    if (u < 1) continue;
+    // Llegó arriba: golpe seco del empujón y queda plantado en el terreno.
+    p.fijo = true; pilaresSalto.splice(i, 1);
+    p.s.malla.scale.y = 1; p.s.ajena = p.ajena;
+    const tope = V(0, p.s.alto, 0).applyEuler(p.s.malla.rotation).add(p.s.malla.position);
+    soltarCascotes(Math.round(3 + 5 * p.c), tope, 3 + 2 * p.c, 0.15);
+    fijarEscultura(p.s);
+    sacudida = Math.max(sacudida, 0.1 + 0.12 * p.c);
+  }
+  pasoCataclismo(dt);
+}
+
+// --- Trepar bordes ---
+// Saltás contra algo (ruinas, peñasco, escultura) mirando hacia él con W: si el borde te queda
+// al alcance de las manos, te colgás un instante y te subís de un tirón. Si está más alto (hasta
+// 6 m sobre los pies: peñascos), corrés por la pared unos pasos y te subís igual (Tomi 02/12:
+// son artistas marciales, tienen que subir como si nada).
+const TREPAR = { alcance: 1.95, pared: 6.2, minimo: 0.5, sube: 0.28, pasa: 0.22, porMetro: 0.075 };
+let trepa = null;
+
+// Piso que se puede pisar: lo esculpido, los peñascos y la parte de arriba de las ruinas.
+function pisoTotal(x, z, pies) {
+  let piso = pisoEsculpido(x, z, pies);
+  if (typeof bloques !== 'undefined') for (const b of bloques) {
+    if (b.userData.suelto || b.userData.escombro) continue;
+    const tope = b.position.y + 0.5;
+    if (tope > piso && tope <= pies + ESCULTOR.paso && Math.abs(x - b.position.x) < 0.62 && Math.abs(z - b.position.z) < 0.62) piso = tope;
+  }
+  return piso;
+}
+
+function buscarBorde() {
+  const pies = camara.position.y - 1.7, s = Math.sin(camara.rotation.y), c = Math.cos(camara.rotation.y);
+  for (const d of [0.55, 0.8, 1.05]) {
+    const x = camara.position.x - s * d, z = camara.position.z - c * d;
+    const h = pisoTotal(x, z, pies + TREPAR.pared - ESCULTOR.paso);
+    if (h - pies < TREPAR.minimo || h - pies > TREPAR.pared) continue;
+    if (pisoTotal(x, z, h + 1.2) > h + 0.3) continue; // arriba no hay lugar para pararse
+    // si hay lugar, quedar un poco más adentro y no en el filo
+    const x2 = x - s * 0.35, z2 = z - c * 0.35;
+    if (Math.abs(pisoTotal(x2, z2, h) - h) < 0.05) return { x: x2, z: z2, h };
+    return { x, z, h };
+  }
+  return null;
+}
+
+// Devuelve true mientras está trepando (pasoAgil no aplica gravedad).
+function pasoTrepar(dt) {
+  if (!trepa) {
+    if (agil.enPiso || !teclas.KeyW || velY > 5 || esquivando > 0) return false;
+    const b = buscarBorde();
+    if (!b) return false;
+    const extra = Math.max(0, b.h - (camara.position.y - 1.7) - TREPAR.alcance); // metros corriendo por la pared
+    trepa = { t: 0, x0: camara.position.x, y0: camara.position.y, z0: camara.position.z, ...b,
+      sube: TREPAR.sube + extra * TREPAR.porMetro, pasos: Math.ceil(extra / 0.9), paso: 0 };
+    son(extra > 0 ? 'salto' : 'caer', null, 0.6);
+  }
+  trepa.t += dt;
+  velY = 0; velPiso.set(0, 0, 0); agil.saltando = false;
+  const arriba = trepa.h + 1.7, u = Math.min(1, trepa.t / trepa.sube), w = Math.max(0, Math.min(1, (trepa.t - trepa.sube) / TREPAR.pasa));
+  // corriendo por la pared sube parejo (un paso cada tanto); el último tramo es el tirón de brazos
+  // 1) sube hasta colgar con los ojos apenas sobre el borde (las manos quedan en el filo, no en el aire);
+  // 2) se impulsa con los brazos: sube el cuerpo y avanza a la vez hasta quedar parado arriba.
+  const cuelga = Math.max(trepa.h + 1.05, Math.min(trepa.y0, arriba));
+  const suave = trepa.pasos ? (u < 0.8 ? u / 0.8 * 0.9 : 0.9 + 0.1 * (1 - Math.pow(1 - (u - 0.8) / 0.2, 3))) : 1 - Math.pow(1 - u, 3);
+  const paso = Math.min(trepa.pasos, Math.floor(u / 0.8 * trepa.pasos));
+  if (paso > trepa.paso) { trepa.paso = paso; son('paso'); }
+  const tiron = 1 - Math.pow(1 - w, 2);
+  camara.position.y = w > 0 ? cuelga + (arriba - cuelga) * tiron : trepa.y0 + (cuelga - trepa.y0) * suave;
+  camara.position.x = trepa.x0 + (trepa.x - trepa.x0) * w * w * (3 - 2 * w);
+  camara.position.z = trepa.z0 + (trepa.z - trepa.z0) * w * w * (3 - 2 * w);
+  agil.vista.set(0, trepa.pasos && u < 0.8 ? -0.07 * Math.abs(Math.sin(u / 0.8 * trepa.pasos * Math.PI)) : -0.06 * Math.sin(Math.PI * w), 0); // pisadas en la pared / empuje del tirón
+  if (w >= 1) {
+    camara.position.y = arriba; trepa = null;
+    agil.enPiso = true; agil.hundida = 0.08; agil.vh = 0; son('paso');
+  }
+  return true;
+}
+
+// --- Saltar obstáculos ---
+// Corriendo hacia algo bajo (entre 0,6 y 1,3 m): si del otro lado hay piso, lo pasás por arriba
+// apoyando la mano y seguís con la misma velocidad; si no, te subís de un salto.
+const SALTAR = { minimo: 0.6, maximo: 1.3, rapidez: 3.5, cerca: 0.75, hondo: 1.8 };
+let salta = null;
+
+function buscarObstaculo() {
+  const pies = camara.position.y - 1.7, s = Math.sin(camara.rotation.y), c = Math.cos(camara.rotation.y);
+  const punto = d => [camara.position.x - s * d, camara.position.z - c * d];
+  let tope = -1, desde = -1;
+  for (let d = 0.5; d <= SALTAR.cerca + SALTAR.hondo + 1.2; d += 0.15) {
+    const [x, z] = punto(d), h = pisoTotal(x, z, pies + SALTAR.maximo + 0.5) - pies;
+    if (desde < 0) {
+      if (h <= ESCULTOR.paso) { if (d > SALTAR.cerca) return null; continue; }
+      if (h > SALTAR.maximo) return null; // es una pared: eso es trepar
+      if (h < SALTAR.minimo) continue;
+      desde = d; tope = h; continue;
+    }
+    if (h > SALTAR.maximo + 0.05) return null;
+    if (h > ESCULTOR.paso) { tope = Math.max(tope, h); if (d - desde > SALTAR.hondo) break; continue; }
+    // del otro lado hay piso: caer un poco más allá para no rozar el filo
+    const [lx, lz] = punto(d + 0.45);
+    return { x: lx, z: lz, y: 1.7 + pies + Math.max(0, pisoTotal(lx, lz, pies + 0.6) - pies), tope: pies + tope, largo: d + 0.45 };
+  }
+  if (desde < 0) return null;
+  // no hay piso cerca del otro lado: subirse arriba
+  const [lx, lz] = punto(desde + 0.4);
+  return { x: lx, z: lz, y: 1.7 + pies + tope, tope: pies + tope, largo: desde + 0.4, arriba: true };
+}
+
+function pasoSaltar(dt) {
+  if (!salta) {
+    const v = -Math.sin(camara.rotation.y) * velPiso.x - Math.cos(camara.rotation.y) * velPiso.z; // velocidad hacia adelante
+    if (!agil.enPiso || !teclas.KeyW || v < SALTAR.rapidez || esquivando > 0) return false;
+    const o = buscarObstaculo();
+    if (!o) return false;
+    salta = { ...o, t: 0, x0: camara.position.x, y0: camara.position.y, z0: camara.position.z, v,
+      dura: Math.max(0.26, Math.min(0.45, o.largo / Math.max(v, 6))), pico: o.tope + 1.7 + 0.3 };
+    son('esquive', null, 0.5); son('paso');
+  }
+  salta.t += dt;
+  const u = Math.min(1, salta.t / salta.dura);
+  velY = 0; agil.saltando = false;
+  camara.position.x = salta.x0 + (salta.x - salta.x0) * u;
+  camara.position.z = salta.z0 + (salta.z - salta.z0) * u;
+  // sube rápido al principio (la mano apoya) y después baja al piso de llegada
+  camara.position.y = u < 0.35 ? salta.y0 + (salta.pico - salta.y0) * Math.sin(u / 0.35 * Math.PI / 2)
+    : salta.pico + (salta.y - salta.pico) * Math.pow((u - 0.35) / 0.65, 2);
+  agil.vista.set(0, -0.1 * Math.sin(Math.PI * u), 0);
+  if (u >= 1) {
+    camara.position.set(salta.x, salta.y, salta.z);
+    const s = Math.sin(camara.rotation.y), c = Math.cos(camara.rotation.y);
+    velPiso.set(-s * salta.v, 0, -c * salta.v); // sigue con el envión
+    agil.enPiso = true; agil.hundida = salta.arriba ? 0.05 : 0.1; agil.vh = 0; son('paso');
+    salta = null;
+  }
+  return true;
+}
+
+// Para los brazos (combate/37-brazos.js): alto de las manos mientras se apoyan (arriba = colgado, abajo = empujando).
+// Corriendo por la pared las manos van alternando arriba (pared: 1 = derecha, -1 = izquierda).
+window.agarreAgil = () => trepa ? (trepa.pasos && trepa.t < trepa.sube * 0.8
+    ? { alto: 0.5, pared: Math.sin(trepa.t / (trepa.sube * 0.8) * trepa.pasos * Math.PI) }
+    : trepa.t < trepa.sube ? { alto: 0.6 - 0.35 * trepa.t / trepa.sube }           // colgado: manos en el filo
+    : { alto: 0.25 - 0.9 * Math.min(1, (trepa.t - trepa.sube) / TREPAR.pasa) })     // empuja hacia abajo y sube
+  : agil.cargaTierra > 0 ? { alto: -0.45 - 0.4 * agil.cargaTierra } // cargando el pilar: palmas hacia el piso
+  : salta ? { alto: -0.2 - 0.5 * Math.min(1, salta.t / salta.dura) } : null;
 // --- Fuego y aire ---
 const AYUDAS = {
-  agua: 'Puño dentro de un aro celeste: juntar agua (más tiempo, más grande)<br>Palma abierta: lanzar el torrente<br>Índice: partirla en cuchillas de hielo, y palma para tirarlas<br>Sin juntar, dentro del aro: acostar la palma = ola',
-  tierra: 'Puño: arrancar roca<br>Palma abierta: lanzar<br>Con roca cargada: levantar el índice (+1 piedra) y después el mayor (+1)<br>Sin roca: sostener V = muro, sostener índice = empujarlo<br>Acostar la palma hacia adelante: púas',
-  fuego: 'Puño, y piña hacia la cámara: bola de fuego<br>Sostener la V: muro de fuego<br>Palma abierta y empujar: lanzallamas<br>Sostener el índice 1 segundo: cargar el rayo<br>Después, abrir la palma: disparar (puño: cancelar)',
+  agua: 'Cerca del agua (aro celeste) la mano se llena sola: agua infinita<br>Lejos usás la cantimplora (al lado de la barra), que se rellena cerca del agua<br>Palma abierta: lanzar el torrente<br>Índice: partirla en cuchillas de hielo, y palma para tirarlas<br>V (índice+mayor) sostenida: pulpo de agua, 8 brazos que golpean solos al que se acerque; con dos cerca, uno queda agarrado arriba mientras le pegás al otro<br>Mano abierta en V partida (índice+mayor / anular+meñique): escudo (cerca de agua, infinito)<br>Espacio sostenido: surf de hielo; su hielo queda y sirve de agua',
+  tierra: 'Puño: arrancar roca<br>Palma abierta: lanzar<br>Con roca cargada: levantar el índice (+1 piedra) y después el mayor (+1)<br>Sin roca: sostener V = muro, sostener índice = empujarlo<br>Acostar la palma hacia adelante: púas<br>Palma pasando rápido al costado sobre un risco: cortarlo (puño: levantar el pedazo, palma: tirarlo)<br>G sostenida: esculpir el piso que mirás (subí la mano = más alto; mano al costado = pared; palma = rampa; soltá G = se endurece). Lo esculpido se pisa y se corta',
+  fuego: 'Puño, y piña hacia la cámara: bola de fuego<br>V y mover la mano al costado: muro de fuego (largo = cuánto la movés)<br>Palma abierta y empujar: lanzallamas<br>Sostener el índice 1 segundo: cargar el rayo<br>Después, abrir la palma: disparar (puño: cancelar)',
   aire: 'Puño: comprimir aire<br>Palma abierta: soltar la ráfaga<br>Índice: tornado<br>Índice y medio (V): salto con onda de aire'
 };
 let elemento = 'agua', poder = 0, soltar = 0;
 // Segundos que tarda cada poder en volver, para que no se pueda repetir sin parar. Ajustar acá.
 // El torrente y las cuchillas no tienen: ya hay que ir a juntar el agua.
-const RECARGA = { bola: 0.8, llamas: 4, muroFuego: 8, remolino: 3, rayo: 5, rafaga: 0.8, tornado: 7, salto: 3, roca: 1, muro: 5, puas: 4, ola: 4 };
+const RECARGA = { bola: 0.8, llamas: 4, muroFuego: 8, remolino: 3, rayo: 5, rafaga: 0.8, tornado: 7, salto: 3, roca: 1, muro: 5, puas: 4, ola: 4, tajo: 1.2, manoTierra: 14, escultor: 1.5 };
 const enfriar = { puno: 0 }; // puno: el puño que corta el lanzallamas no carga una bola
 for (const k in RECARGA) enfriar[k] = 0;
 const disponible = k => enfriar[k] <= 0;
 let apagada = 0; // segundos que queda el aviso de bola perdida
 const recargar = k => { enfriar[k] = RECARGA[k]; };
 // Aviso en pantalla de los poderes largos del elemento actual que todavía no volvieron.
-const AVISOS = { agua: { ola: 'Ola' }, fuego: { llamas: 'Lanzallamas', muroFuego: 'Muro', rayo: 'Rayo' }, aire: { tornado: 'Tornado', salto: 'Salto' }, tierra: { muro: 'Muro', puas: 'Púas' } };
+const AVISOS = { agua: { ola: 'Ola' }, fuego: { llamas: 'Lanzallamas', muroFuego: 'Muro', rayo: 'Rayo' }, aire: { tornado: 'Tornado', salto: 'Salto' }, tierra: { muro: 'Muro', puas: 'Púas', tajo: 'Corte', escultor: 'Esculpir' } };
 function pasoRecargas(dt) {
   for (const k in enfriar) enfriar[k] -= dt;
   const texto = Object.entries(AVISOS[elemento]).filter(([k]) => enfriar[k] > 0).map(([k, n]) => n + ' ' + Math.ceil(enfriar[k]) + ' s').join(' · ');
@@ -1121,28 +2181,113 @@ function impactoNuevo(p) {
   }
 }
 
-// Rayo: una línea quebrada que parpadea un instante
+// Rayo: una descarga quebrada con ramas, núcleo blanco y halo azul, que vuelve a pegar 3 veces en medio segundo.
 const rayos = [];
-const matRayo = new THREE.MeshBasicMaterial({ color: new THREE.Color(2.2, 3.4, 6) });
+// Sin prueba de profundidad: el rayo y sus chispas se dibujan encima de la mano y el brazo, no detrás.
+const matRayo = new THREE.MeshBasicMaterial({ color: new THREE.Color(5, 7.5, 14), depthTest: false });
+const matHebra = new THREE.MeshBasicMaterial({ color: new THREE.Color(1.2, 2.6, 9), depthTest: false });
+// Halo: un tubo más ancho que brilla en el centro y se desvanece hacia los bordes.
+const matHalo = (color, fuerza) => new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, depthTest: false, blending: THREE.AdditiveBlending,
+  uniforms: { brillo: { value: 1 } },
+  // Un NaN acá lo desparrama el bloom y pone la pantalla negra: por eso los cuidados.
+  vertexShader: `varying float frente; void main(){ vec4 m = modelViewMatrix * vec4(position, 1.0); vec3 n = normalMatrix * normal;
+    frente = length(n) > 1e-5 && length(m.xyz) > 1e-5 ? abs(dot(n / length(n), -m.xyz / length(m.xyz))) : 0.0; gl_Position = projectionMatrix * m; }`,
+  fragmentShader: `uniform float brillo; varying float frente;
+    void main(){ float f = frente >= 0.0 ? clamp(frente, 0.0, 1.0) : 0.0;
+      gl_FragColor = vec4(vec3(${color}) * f * f * f * ${fuerza} * brillo, 1.0);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`
+});
+const haloRayo = matHalo('0.25, 0.55, 2.6', '1.0'), haloAncho = matHalo('0.12, 0.3, 1.9', '0.55');
+const matChispa = new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 6, 10), depthTest: false }), haloChispa = matHalo('0.4, 0.7, 2.0', '1.0');
+const luzRayo = new THREE.PointLight(0x8fb8ff, 0, 30, 1.4); escena.add(luzRayo);
+const flashRayo = document.createElement('div');
+flashRayo.style.cssText = 'position:fixed;inset:0;pointer-events:none;opacity:0;background:radial-gradient(circle at 50% 45%,#eef4ff 0%,#8fb4ff 40%,#3a5fd0 100%)';
+document.body.appendChild(flashRayo);
+// Camino quebrado de a hasta b: cada vuelta parte los tramos al medio y corre el punto (como un rayo de verdad).
+function quebrada(a, b, desvio, niveles) {
+  let pts = [a.clone(), b.clone()];
+  for (let n = 0; n < niveles; n++, desvio *= 0.55) {
+    const nuevos = [pts[0]];
+    // El desvío va de costado al tramo (no a lo largo): así el zigzag se ve aunque el rayo salga de frente.
+    for (let i = 0; i < pts.length - 1; i++) {
+      const eje = pts[i + 1].clone().sub(pts[i]).normalize(), d = V().randomDirection();
+      d.addScaledVector(eje, -d.dot(eje)).normalize();
+      nuevos.push(pts[i].clone().lerp(pts[i + 1], al(0.4, 0.6)).addScaledVector(d, desvio * al(0.3, 1)), pts[i + 1]);
+    }
+    pts = nuevos;
+  }
+  return pts;
+}
+function tubo(pts, grosor, mat, lista) {
+  if (pts.length < 2) return;
+  const camino = new THREE.CurvePath();
+  for (let i = 0; i < pts.length - 1; i++) camino.add(new THREE.LineCurve3(pts[i], pts[i + 1]));
+  const m = new THREE.Mesh(new THREE.TubeGeometry(camino, (pts.length - 1) * 2, grosor, 6), mat);
+  m.frustumCulled = false; m.renderOrder = 20; escena.add(m); lista.push(m);
+}
 function dibujarRayo(r) {
   r.mallas.forEach(m => { escena.remove(m); m.geometry.dispose(); });
   r.mallas = [];
-  const quebrar = (a, b, n, ancho, grosor) => {
-    const pts = [];
-    for (let i = 0; i <= n; i++) pts.push(a.clone().lerp(b, i / n).addScaledVector(V().randomDirection(), i && i < n ? ancho * Math.random() : 0));
-    const camino = new THREE.CurvePath();
-    for (let i = 0; i < n; i++) camino.add(new THREE.LineCurve3(pts[i], pts[i + 1]));
-    const m = new THREE.Mesh(new THREE.TubeGeometry(camino, n * 3, grosor, 5), matRayo);
-    escena.add(m); r.mallas.push(m);
-    return pts;
-  };
-  const pts = quebrar(manoEnMundo(), r.fin, 14, 0.6, 0.018);
-  for (const i of [4, 8, 11]) quebrar(pts[i], pts[i].clone().add(V().randomDirection().multiplyScalar(al(0.8, 2.2))), 5, 0.3, 0.008);
+  const largo = r.inicio.distanceTo(r.fin), ida = r.fin.clone().sub(r.inicio).normalize();
+  // Sale de la mano subiendo en arco y cae sobre el blanco (r.arco fija el alto para los tres golpes).
+  const alto = r.arco = r.arco || Math.min(4.5, largo * 0.22) * al(0.85, 1.15);
+  const arquear = p => p.forEach((q, i) => { q.y += Math.sin(Math.PI * i / (p.length - 1)) * alto; });
+  const pts = quebrada(r.inicio, r.fin, largo * 0.1, 6); arquear(pts);
+  // Cerca de la mano el halo ancho taparía la pantalla: arranca un poco más adelante.
+  const desde = m => Math.min(pts.length - 2, Math.ceil(pts.length * m / largo));
+  tubo(pts, 0.08, matRayo, r.mallas);
+  tubo(pts.slice(desde(0.3)), 0.35, haloRayo, r.mallas);
+  tubo(pts.slice(desde(1.5)), 1.5, haloAncho, r.mallas);
+  // Dos hebras azules que se enroscan al tronco le dan cuerpo.
+  for (let k = 0; k < 2; k++) {
+    const hebra = quebrada(r.inicio, r.fin, largo * 0.06, 6); arquear(hebra);
+    hebra.forEach((q, i) => q.lerp(pts[i], 0.55));
+    tubo(hebra, 0.035, matHebra, r.mallas); tubo(hebra.slice(desde(0.5)), 0.2, haloRayo, r.mallas);
+  }
+  // Ramas que se abren hacia adelante; algunas se vuelven a abrir.
+  for (let k = 0; k < 7; k++) {
+    const p = pts[desde(1.5) + Math.floor(Math.random() * (pts.length - desde(1.5) - 4))];
+    const hacia = ida.clone().multiplyScalar(al(0.3, 1)).add(V().randomDirection().multiplyScalar(0.9)).normalize();
+    const rama = quebrada(p, p.clone().addScaledVector(hacia, largo * al(0.05, 0.16)), largo * 0.03, 4);
+    tubo(rama, 0.028, matRayo, r.mallas); tubo(rama, 0.15, haloRayo, r.mallas);
+    if (Math.random() < 0.5) {
+      const q = rama[4 + Math.floor(Math.random() * 8)];
+      const sub = quebrada(q, q.clone().addScaledVector(hacia.clone().add(V().randomDirection()).normalize(), largo * 0.05), largo * 0.015, 3);
+      tubo(sub, 0.014, matRayo, r.mallas); tubo(sub, 0.08, haloRayo, r.mallas);
+    }
+  }
+  // Donde pega, la electricidad corre por el piso.
+  for (let k = 0; k < 6; k++) {
+    const a = al(0, 6.28), fin = r.fin.clone().add(V(Math.cos(a), 0, Math.sin(a)).multiplyScalar(al(0.8, 2.6)));
+    fin.y = r.fin.y < 0.8 ? 0.04 : r.fin.y + al(-1, 1);
+    const arco = quebrada(r.fin, fin, 0.35, 4);
+    if (r.fin.y < 0.8) arco.forEach(p => { p.y = Math.max(0.03, Math.min(p.y, 0.25)); });
+    tubo(arco, 0.012, matRayo, r.mallas); tubo(arco, 0.06, haloRayo, r.mallas);
+  }
+}
+// Brillo de cada momento: pega, se corta, vuelve a pegar dos veces y se apaga.
+const PULSOS = [[0, 0.07, 1], [0.07, 0.11, 0.1], [0.11, 0.19, 0.95], [0.19, 0.24, 0.12], [0.24, 0.32, 0.8], [0.32, 0.55, 0]];
+function pasoRayo(r, dt) {
+  r.t += dt; r.cambio -= dt;
+  const pulso = PULSOS.find(([a, b]) => r.t >= a && r.t < b) || [0, 0, 0];
+  let b = pulso[2];
+  if (pulso === PULSOS[PULSOS.length - 1]) b = 0.35 * (1 - (r.t - 0.32) / 0.23);
+  if (pulso !== r.pulso) { r.pulso = pulso; if (pulso[2] > 0.5) { dibujarRayo(r); sacudida = Math.max(sacudida, 0.18); } }
+  else if (r.cambio <= 0) { dibujarRayo(r); r.cambio = 0.04; }
+  r.mallas.forEach(m => { m.visible = b > 0.15; });
+  haloRayo.uniforms.brillo.value = haloAncho.uniforms.brillo.value = Math.max(0.05, b);
+  flashRayo.style.opacity = Math.max(+flashRayo.style.opacity * 0.6, b > 0.5 && r.t - pulso[0] < 0.03 ? 0.3 * b : 0).toFixed(2);
+  luzRayo.position.copy(r.inicio).lerp(r.fin, 0.35).y += 1;
+  luzRayo.intensity = Math.max(luzRayo.intensity, 260 * b);
+  return r.t < 0.55;
 }
 function tirarRayo() {
   son('rayo');
   lanzarRayo.set(camara.position, direccion());
-  const golpe = lanzarRayo.intersectObjects([piso, ...bloques, ...muros], false)[0];
+  const golpe = lanzarRayo.intersectObjects([piso, ...bloques, ...muros, ...penascos.map(q => q.malla)], false)[0];
   let fin = golpe ? golpe.point.clone() : lanzarRayo.ray.at(40, V());
   // El rayo pega en el primer enemigo que cruce.
   const hasta = fin.distanceTo(camara.position);
@@ -1154,32 +2299,62 @@ function tirarRayo() {
   // Rayo del rival en el duelo: termina en vos y el daño llega por la red.
   if (replicando) { if (duelo.yo.distanceTo(camara.position) < cerca && lanzarRayo.ray.distanceToPoint(duelo.yo) < 0.9) fin = duelo.yo.clone(); }
   else herirZona(fin, 2.4, 60, { aturdir: 1.4, fuerza: 5 });
-  const r = { fin, vida: 0.22, cambio: 0, mallas: [] };
-  dibujarRayo(r); rayos.push(r);
-  explotar(fin, 2.2, 11); quemar(fin, 1.3);
-  destello(60, fin, { color: [1.8, 2.8, 5], tam: 0.09, vel: 9, g: 8, vida: 0.6, alfa: 1 });
-  emitir(15, fin, { color: 0x3a342f, tam: 0.35, crece: 0.8, vel: 1, sube: 1.5, alfa: 0.4, vida: 1.5 });
-  if (fin.y < 0.8) marca(disco, fin, 0x0d0a08, 0.75, 0.7, 8);
-  golpeDeLuz(fin, 150); luzFuego.color.set(0x9cc4ff);
-  sacudida = Math.max(sacudida, 0.2);
+  const r = { inicio: manoEnMundo().clone(), fin, t: 0, cambio: 0, mallas: [], pulso: null };
+  rayos.push(r); pasoRayo(r, 0);
+  explotar(fin, 2.2, 11); quemar(fin, 1.6);
+  destello(140, fin, { color: [2.5, 3.5, 6], tam: 0.08, vel: 13, g: 9, freno: 1.2, vida: 0.7, alfa: 1, radio: 0.3 });
+  destello(40, fin, { color: [6, 7, 10], tam: 0.5, crece: 2, vel: 1, vida: 0.18, alfa: 0.8, radio: 0.4 });
+  emitir(25, fin, { color: 0x3a342f, tam: 0.45, crece: 1, vel: 1.4, sube: 2, alfa: 0.45, vida: 1.8 });
+  emitir(30, fin, { ...POLVO, vel: 5, sube: 3, radio: 0.4 });
+  if (fin.y < 0.8) { marca(disco, fin, 0x0d0a08, 0.85, 1.3, 10); marca(anillo, fin, 0xb8d0ff, 0.9, 0.5, 0.45, 16, 0.05); }
+  golpeDeLuz(fin, 220); luzFuego.color.set(0x9cc4ff);
+  sacudida = Math.max(sacudida, 0.35);
+}
+// Electricidad en la mano: k de 0 a 1 mientras carga, más de 1 cuando ya está cargado.
+const chispasMano = { mallas: [], cambio: 0 };
+function pasoChispasMano(dt, mano, k) {
+  chispasMano.cambio -= dt;
+  if (k <= 0 || !mano) {
+    if (chispasMano.mallas.length) { chispasMano.mallas.forEach(m => { escena.remove(m); m.geometry.dispose(); }); chispasMano.mallas = []; }
+    return;
+  }
+  luzRayo.position.copy(mano); luzRayo.intensity = (2 + k * 9) * (Math.random() < 0.25 ? 0.3 : 1);
+  if (chispasMano.cambio > 0) return;
+  chispasMano.cambio = 0.05;
+  chispasMano.mallas.forEach(m => { escena.remove(m); m.geometry.dispose(); }); chispasMano.mallas = [];
+  const radio = 0.07 + Math.min(k, 1.4) * 0.12, n = 1 + Math.round(k * 5);
+  for (let i = 0; i < n; i++) {
+    const a = mano.clone().addScaledVector(V().randomDirection(), radio * al(0.3, 1));
+    const b = mano.clone().addScaledVector(V().randomDirection(), radio * al(0.6, 1.3));
+    const pts = quebrada(a, b, radio * 0.45, 3);
+    tubo(pts, 0.004, matChispa, chispasMano.mallas); tubo(pts, 0.02, haloChispa, chispasMano.mallas);
+  }
+  // Ya cargado, a veces salta un arco largo hacia afuera.
+  if (k > 1 && Math.random() < 0.35) {
+    const pts = quebrada(mano, mano.clone().addScaledVector(V().randomDirection(), al(0.25, 0.45)), 0.08, 4);
+    tubo(pts, 0.003, matChispa, chispasMano.mallas); tubo(pts, 0.016, haloChispa, chispasMano.mallas);
+  }
+  if (Math.random() < 0.5) destello(1, mano, { color: [2.5, 3.5, 6], tam: 0.03, vel: 1.5 + k, vida: 0.15, radio, alfa: 1 });
 }
 
-// Muro de fuego: una cortina de llamas salvajes que sale del piso, del tamaño del muro de piedra.
-// ancho y alto en metros (el de piedra mide 4 x 2,6); dist: a cuántos metros de vos aparece.
-const MURO_FUEGO = { ancho: 4.4, alto: 2.8, dist: 4.5, dura: 6 };
+// Muro de fuego: una cortina de llamas salvajes que sale del piso y se estira guiada por la mano.
+// alto en metros (el de piedra mide 2,6); dist: a cuántos metros de vos aparece; minimo/maximo: largo.
+const MURO_FUEGO = { alto: 2.8, dist: 4.5, dura: 6, minimo: 1.6, maximo: 10 };
 const murosFuego = [];
+let guiaFuego = null;
 const geoCortina = new THREE.PlaneGeometry(1, 1); geoCortina.translate(0, 0.5, 0);
 const vertCortina = 'varying vec2 vUv; void main(){ vUv = position.xy + vec2(0.5, 0.0); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
 const matCortina = (fase, brillo, mezcla, bajo) => new THREE.ShaderMaterial({
   transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: mezcla,
-  uniforms: { tiempo, alzar: { value: 0 }, fuerza: { value: 1 } },
+  uniforms: { tiempo, alzar: { value: 0 }, fuerza: { value: 1 }, largo: { value: 4 }, inicio: { value: 0 } },
   vertexShader: vertCortina,
-  fragmentShader: 'uniform float tiempo, alzar, fuerza; varying vec2 vUv;' + RUIDO_GLSL + `
+  fragmentShader: 'uniform float tiempo, alzar, fuerza, largo, inicio; varying vec2 vUv;' + RUIDO_GLSL + `
     float fbm(vec3 p){ float s = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { s += a * ruidoS(p); p *= 2.03; a *= 0.5; } return s; }
     void main(){
-      float x = vUv.x, y = vUv.y, t = tiempo + ${fase.toFixed(1)};
+      // xm: metros desde la punta izquierda; x: posición fija en el mundo, así las llamas no se corren al estirarse.
+      float xm = vUv.x * largo, x = (inicio + xm) / 4.75, y = vUv.y, t = tiempo + ${fase.toFixed(1)};
       // Las puntas del muro son más bajas; el alto cambia a lo largo y con el tiempo (llamas salvajes).
-      float borde = smoothstep(0.0, 0.14, x) * smoothstep(1.0, 0.86, x);
+      float borde = smoothstep(0.0, 0.65, xm) * smoothstep(largo, largo - 0.65, xm);
       float h = (0.48 + 0.3 * ruidoS(vec3(x * 5.0, t * 1.4, 1.0)) + 0.18 * ruidoS(vec3(x * 14.0, t * 3.3, 5.0))) * alzar * (0.45 + 0.55 * borde) * ${bajo.toFixed(2)};
       // Fuego que corre hacia arriba, retorcido por otro ruido.
       vec2 q = vec2(x * 8.0, y * 4.0 - t * 3.4);
@@ -1187,7 +2362,7 @@ const matCortina = (fase, brillo, mezcla, bajo) => new THREE.ShaderMaterial({
       float n = fbm(vec3(q.x + d * 2.4, q.y, t * 0.9));
       float i = (1.0 - y / max(h, 0.001)) * 1.15 + (n - 0.5) * 2.3 + (1.0 - smoothstep(0.0, 0.05, y)) * 0.2;
       // Los costados se deshacen en lenguas sueltas, no cortan derecho.
-      float lados = smoothstep(0.0, 0.16, x + (n - 0.5) * 0.18) * smoothstep(1.0, 0.84, x - (n - 0.5) * 0.18);
+      float lados = smoothstep(0.0, 0.75, xm + (n - 0.5) * 0.85) * smoothstep(largo, largo - 0.75, xm - (n - 0.5) * 0.85);
       // Abajo se funde con el piso.
       i = clamp(i * lados * smoothstep(0.0, 0.035, y + (n - 0.5) * 0.03), 0.0, 1.0);
       vec3 c = mix(vec3(0.3, 0.015, 0.0), vec3(1.3, 0.24, 0.01), smoothstep(0.15, 0.45, i));
@@ -1211,32 +2386,79 @@ const matBrasasPiso = () => new THREE.ShaderMaterial({
       #include <colorspace_fragment>
     }`
 });
-function levantarFuego() {
-  son('muroFuego');
-  const { ancho, alto, dist, dura } = MURO_FUEGO;
-  const dir = direccion(); dir.y = 0; dir.normalize();
-  const centro = camara.position.clone().addScaledVector(dir, dist); centro.y = 0;
-  const lado = V(-dir.z, 0, dir.x);
-  const malla = new THREE.Group(); malla.position.copy(centro); malla.lookAt(centro.clone().add(dir));
+// Una cortina sobre la línea base + lado * s, con s entre a y b (metros). base y dir quedan fijos al crearla.
+function crearCortina(cx, cz, dx, dz) {
+  const base = V(cx, 0, cz), dir = V(dx, 0, dz).normalize(), lado = V(-dir.z, 0, dir.x);
+  const malla = new THREE.Group(); malla.position.copy(base); malla.lookAt(base.clone().add(dir));
   // Tres capas con distinto ritmo dan cuerpo: atrás y adelante sólidas, en el medio un brillo que suma luz.
-  [[-0.22, 0, 0.85, THREE.NormalBlending, 1], [0, 3.7, 0.35, THREE.AdditiveBlending, 1.1], [0.22, 7.3, 0.95, THREE.NormalBlending, 0.85]].forEach(([z, fase, brillo, mezcla, bajo]) => {
+  const capas = [[-0.22, 0, 0.85, THREE.NormalBlending, 1], [0, 3.7, 0.35, THREE.AdditiveBlending, 1.1], [0.22, 7.3, 0.95, THREE.NormalBlending, 0.85]].map(([z, fase, brillo, mezcla, bajo]) => {
     const m = new THREE.Mesh(geoCortina, matCortina(fase, brillo, mezcla, bajo));
-    m.scale.set(ancho * 1.08, alto * 1.5, 1); m.position.z = z; m.renderOrder = 3; m.frustumCulled = false; malla.add(m);
+    m.scale.set(1, MURO_FUEGO.alto * 1.5, 1); m.position.z = z; m.renderOrder = 3; m.frustumCulled = false; malla.add(m); return m;
   });
   const piso = new THREE.Mesh(geoCortina, matBrasasPiso());
-  piso.scale.set(ancho * 1.2, 1.6, 1); piso.rotation.x = -Math.PI / 2; piso.position.set(0, 0.03, 0.8); piso.renderOrder = 2; malla.add(piso);
+  piso.rotation.x = -Math.PI / 2; piso.position.set(0, 0.03, 0.8); piso.renderOrder = 2; malla.add(piso);
   escena.add(malla);
-  murosFuego.push({ centro: V(centro.x, 0.1, centro.z), lado, dir, vida: dura, t: 0, malla });
-  // Estallido al salir del piso: llamaradas, brasas, tierra y una sacudida.
-  for (let i = -8; i <= 8; i++) {
-    const p = centro.clone().addScaledVector(lado, i * ancho / 17); p.y = 0.1;
-    destello(5, p, { sube: 9, vel: 1.5, tam: 0.5, crece: 0.6, vida: 0.6, alfa: 0.3, radio: 0.2 });
-    destello(3, p, { ...BRASA, vel: 3, sube: 7 });
-    emitir(3, p, { ...POLVO, vel: 1.5, sube: 2, radio: 0.3 });
+  const m = { base, centro: V(cx, 0.1, cz), lado, dir, cx, cz, dx, dz, a: 0, b: 0, ancho: 0, vida: MURO_FUEGO.dura, t: 0, malla, capas, piso, sinMano: 0 };
+  murosFuego.push(m);
+  return m;
+}
+// Estira la cortina hasta cubrir de a a b; el tramo nuevo sale del piso con un estallido.
+function estirarCortina(m, a, b) {
+  const viejoA = m.ancho ? m.a : (a + b) / 2, viejoB = m.ancho ? m.b : (a + b) / 2;
+  m.a = a; m.b = b; m.ancho = b - a;
+  const medio = (a + b) / 2, largo = m.ancho + 0.3;
+  m.centro.copy(m.base).addScaledVector(m.lado, medio).setY(0.1);
+  m.malla.position.copy(m.base).addScaledVector(m.lado, medio);
+  // El plano mira hacia dir, así que su x local va al revés que lado: la punta "a" queda a la derecha del plano.
+  m.capas.forEach(c => { c.scale.x = largo; c.material.uniforms.largo.value = largo; c.material.uniforms.inicio.value = -b - 0.15; });
+  m.piso.scale.set(m.ancho + 0.5, 1.6, 1);
+  for (const [p, q] of [[a, viejoA], [viejoB, b]]) for (let s = p; s < q; s += 0.28) {
+    const pt = m.base.clone().addScaledVector(m.lado, s); pt.y = 0.1;
+    destello(5, pt, { sube: 9, vel: 1.5, tam: 0.5, crece: 0.6, vida: 0.6, alfa: 0.3, radio: 0.2 });
+    destello(3, pt, { ...BRASA, vel: 3, sube: 7 });
+    emitir(3, pt, { ...POLVO, vel: 1.5, sube: 2, radio: 0.3 });
+    if (Math.random() < 0.45) marca(disco, pt, 0x0d0a08, 0.6, 0.65, 10);
   }
-  for (let i = -3; i <= 3; i++) marca(disco, centro.clone().addScaledVector(lado, i * ancho / 7), 0x0d0a08, 0.6, 0.65, 10);
-  golpeDeLuz(centro, 110);
-  sacudida = Math.max(sacudida, 0.12);
+}
+// Sin datos: muro de 4,4 m adelante tuyo. Con datos (el muro guiado o el del rival en el duelo), ese muro exacto.
+function levantarFuego(cx, cz, dx, dz, a, b) {
+  if (cx === undefined) {
+    const d = V(); camara.getWorldDirection(d); d.y = 0; d.normalize();
+    const c = camara.position.clone().addScaledVector(d, MURO_FUEGO.dist);
+    cx = c.x; cz = c.z; dx = d.x; dz = d.z; a = -2.2; b = 2.2;
+  }
+  const g = guiaFuego;
+  if (g && g.cx === cx && g.cz === cz && g.dx === dx && g.dz === dz) { estirarCortina(g, a, b); g.guiando = false; guiaFuego = null; return g; }
+  son('muroFuego');
+  const m = crearCortina(cx, cz, dx, dz); estirarCortina(m, a, b);
+  golpeDeLuz(m.centro, 110); sacudida = Math.max(sacudida, 0.12);
+  return m;
+}
+// Muro guiado: arranca bajo la mira y se estira hacia donde movés la mano, como si llevaras el fuego.
+const offsetMira = () => (apunte.x * 2 - 1) * Math.tan(camara.fov * Math.PI / 360) * camara.aspect * MURO_FUEGO.dist;
+function empezarGuiaFuego(ahora) {
+  const d = V(); camara.getWorldDirection(d); d.y = 0; d.normalize();
+  const c = camara.position.clone().addScaledVector(d, MURO_FUEGO.dist), s = offsetMira(), r = MURO_FUEGO.minimo / 2;
+  son('muroFuego');
+  const m = crearCortina(c.x, c.z, d.x, d.z); estirarCortina(m, s - r, s + r);
+  m.guiando = true; m.desde = ahora; m.quieto = ahora; m.movio = false; m.vDesde = 0;
+  guiaFuego = m;
+  golpeDeLuz(m.centro, 70); sacudida = Math.max(sacudida, 0.08);
+}
+function guiarFuego(ahora) {
+  const g = guiaFuego, s = offsetMira(), r = MURO_FUEGO.minimo / 2, max = MURO_FUEGO.maximo;
+  g.sinMano = 0;
+  if (gesto === 'muro') g.vDesde = 0; else g.vDesde = g.vDesde || ahora;
+  let a = Math.min(g.a, s - r), b = Math.max(g.b, s + r);
+  if (b - a > max) { if (a < g.a) a = b - max; else b = a + max; }
+  if (a < g.a - 0.12 || b > g.b + 0.12) { estirarCortina(g, a, b); g.quieto = ahora; g.movio = true; }
+  // Termina al soltar la V, al llegar al largo máximo o al dejar la mano quieta.
+  if ((g.vDesde && ahora - g.vDesde > 250) || g.ancho >= max - 0.01 || ahora - g.quieto > (g.movio ? 600 : 1500) || ahora - g.desde > 3500) terminarGuiaFuego();
+}
+function terminarGuiaFuego() {
+  const g = guiaFuego; if (!g) return;
+  levantarFuego(g.cx, g.cz, g.dx, g.dz, g.a, g.b);
+  guiaFuego = null; recargar('muroFuego');
 }
 
 // Tornado: tres embudos de viento que avanzan levantando lo que tocan
@@ -1435,6 +2657,7 @@ function movimientosDeFuego(p, w, ahora) {
   const nuevo = k => { const n = s.veces[k] || 0, si = n > (vistas[k] || 0); vistas[k] = n; return si; };
   const empuje = nuevo('empuje');
   if (!p || elemento !== 'fuego') { indiceDesde = 0; return; }
+  if (guiaFuego) { guiarFuego(ahora); return; }
   if (s.dedos === 'puño') ultimoPuno = ahora;
   if (s.dedos === 'palma') ultimaAbierta = ahora;
   if (empuje && poder > 0 && !llamas && ahora - ultimoPuno < 250 && ahora - ultimaAbierta > 400) { lanzarPoder(Math.max(poder, 0.15)); poder = 0; return; }
@@ -1455,10 +2678,11 @@ function movimientosDeFuego(p, w, ahora) {
   // Cuánto creció la mano en el último medio segundo (acercarla a la cámara).
   const crecio = s.hist.length ? s.hist[s.hist.length - 1].tam / Math.min(...s.hist.map(h => h.tam)) : 1;
   lectura4 = abierta ? (guardado ? '4 dedos' : '5 dedos') + ' · empuje x' + crecio.toFixed(2) : s.dedos;
-  // Muro: sostener la V un momento (como el de tierra). Para repetirlo hay que cambiar de forma.
+  // Muro: con la V el fuego sale bajo la mira; moviendo la mano al costado se estira (guiarFuego).
+  // Para repetirlo hay que cambiar de forma.
   if (gesto === 'muro') {
     sinMuro = 0; muroDesde = muroDesde || ahora;
-    if (ahora - muroDesde > 300 && muroListo && poder === 0 && !llamas && disponible('muroFuego')) { muroListo = false; levantarFuego(); recargar('muroFuego'); }
+    if (ahora - muroDesde > 200 && muroListo && poder === 0 && !llamas && disponible('muroFuego')) { muroListo = false; empezarGuiaFuego(ahora); }
     return;
   }
   muroDesde = 0; sinMuro = sinMuro || ahora; if (ahora - sinMuro > 250) muroListo = true;
@@ -1504,10 +2728,10 @@ function pasoElementos(dt, mano) {
       if (fuego && poder > 0.3) { apagada = 1.5; son('orbeFin', mano, 0.8); }
       poder = 0;
     }
-    if (rayoCargado && Math.random() < 0.7) destello(2, mano, { color: [1.8, 2.8, 5], tam: 0.05, vel: 2.5, vida: 0.15, radio: 0.12, alfa: 1 });
-    // Mientras se sostiene el índice, la electricidad va creciendo en la mano.
-    else if (fuego && indiceDesde) { const k = Math.min(1, (performance.now() - indiceDesde) / CARGA_RAYO); if (Math.random() < 0.2 + k * 0.6) destello(1, mano, { color: [1.8, 2.8, 5], tam: 0.03 + k * 0.03, vel: 1 + k * 2, vida: 0.12, radio: 0.05 + k * 0.08, alfa: 1 }); }
   }
+  // Mientras se sostiene el índice, la electricidad va creciendo en la mano; cargado, chisporrotea fuerte.
+  luzRayo.intensity = 0;
+  pasoChispasMano(dt, mano, !fuego ? 0 : rayoCargado ? 1.3 : indiceDesde ? Math.min(1, (performance.now() - indiceDesde) / CARGA_RAYO) : 0);
   const t = tiempo.value;
   fuegoEnMano.visible = fuego && poder > 0;
   if (fuegoEnMano.visible) {
@@ -1524,19 +2748,22 @@ function pasoElementos(dt, mano) {
   }
 
   for (let i = rayos.length - 1; i >= 0; i--) {
-    const r = rayos[i]; r.vida -= dt; r.cambio -= dt;
-    if (r.vida <= 0) { r.mallas.forEach(m => { escena.remove(m); m.geometry.dispose(); }); rayos.splice(i, 1); }
-    else if (r.cambio <= 0) { dibujarRayo(r); r.cambio = 0.05; }
+    const r = rayos[i];
+    if (!pasoRayo(r, dt)) { r.mallas.forEach(m => { escena.remove(m); m.geometry.dispose(); }); rayos.splice(i, 1); }
   }
+  if (!rayos.length && flashRayo.style.opacity !== '0') flashRayo.style.opacity = +flashRayo.style.opacity < 0.02 ? '0' : (+flashRayo.style.opacity * 0.6).toFixed(2);
   for (let i = murosFuego.length - 1; i >= 0; i--) {
-    const m = murosFuego[i]; m.vida -= dt; m.t = (m.t || 0) + dt;
-    const fuerza = Math.min(1, m.vida * 1.5), medio = MURO_FUEGO.ancho / 2;
+    const m = murosFuego[i]; m.t = (m.t || 0) + dt;
+    // Mientras lo guiás no se gasta; si la mano se pierde un rato, queda como está.
+    if (m.guiando) { m.sinMano += dt; if (m === guiaFuego && (m.sinMano > 0.4 || elemento !== 'fuego')) terminarGuiaFuego(); }
+    else m.vida -= dt;
+    const fuerza = Math.min(1, m.vida * 1.5), medio = m.ancho / 2;
     // Sale de golpe, se pasa de alto un instante y se asienta; al final se va achicando.
     const alzar = Math.min(1, m.t / 0.22) * (1 + 0.45 * Math.exp(-Math.max(0, m.t - 0.22) * 5)) * Math.min(1, m.vida / 0.8);
     if (m.malla) m.malla.children.forEach(c => { c.material.uniforms.alzar.value = alzar; c.material.uniforms.fuerza.value = fuerza; });
-    for (let n = 0; n < 3; n++) destello(1, m.centro.clone().addScaledVector(m.lado, al(-medio, medio)), { tam: 0.35 * fuerza, crece: 0.5, vida: 0.6, vel: 0.3, sube: 5, freno: 0.8, radio: 0.15, alfa: 0.18 });
-    if (Math.random() < dt * 30) destello(1, m.centro.clone().addScaledVector(m.lado, al(-medio, medio)).setY(al(0.2, 1.5)), { ...BRASA, vel: 1.5, sube: 6, g: -1 });
-    if (Math.random() < dt * 10) emitir(1, m.centro.clone().add(V(0, MURO_FUEGO.alto * 0.9, 0)).addScaledVector(m.lado, al(-medio, medio)), { color: 0x2e2925, tam: 0.6, crece: 1, vel: 0.4, sube: 1.6, alfa: 0.32, vida: 2 });
+    for (let n = 0; n < Math.ceil(m.ancho / 1.5); n++) destello(1, m.centro.clone().addScaledVector(m.lado, al(-medio, medio)), { tam: 0.35 * fuerza, crece: 0.5, vida: 0.6, vel: 0.3, sube: 5, freno: 0.8, radio: 0.15, alfa: 0.18 });
+    if (Math.random() < dt * 7 * m.ancho) destello(1, m.centro.clone().addScaledVector(m.lado, al(-medio, medio)).setY(al(0.2, 1.5)), { ...BRASA, vel: 1.5, sube: 6, g: -1 });
+    if (Math.random() < dt * 2.3 * m.ancho) emitir(1, m.centro.clone().add(V(0, MURO_FUEGO.alto * 0.9, 0)).addScaledVector(m.lado, al(-medio, medio)), { color: 0x2e2925, tam: 0.6, crece: 1, vel: 0.4, sube: 1.6, alfa: 0.32, vida: 2 });
     for (const b of bloques) {
       const rel = b.position.clone().sub(m.centro);
       if (Math.abs(rel.dot(m.lado)) < medio && Math.abs(rel.dot(m.dir)) < 0.8 && b.position.y < MURO_FUEGO.alto) b.material = matQuemado;
@@ -1597,13 +2824,18 @@ addEventListener('blur', () => { for (const k in teclas) teclas[k] = false; });
 // --- Mano ---
 let gesto = 'sin mano', candidato = '', cuenta = 0, puntos = null;
 const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+// Escudo (agua): índice+mayor juntos, anular+meñique juntos y un hueco grande en el medio (como una V con la mano abierta).
+function esEscudo(p) {
+  const im = dist(p[8], p[12]), ma = dist(p[12], p[16]), am = dist(p[16], p[20]), ancho = dist(p[5], p[17]) || 1;
+  return ma > 1.8 * Math.max(im, am) && ma > 0.45 * ancho;
+}
 function clasificar(p) {
   const estirado = (punta, nudillo) => dist(p[punta], p[0]) > dist(p[nudillo], p[0]) * 1.15;
   const [i, m, a, me] = [estirado(8, 6), estirado(12, 10), estirado(16, 14), estirado(20, 18)];
   if (!i && !m && !a && !me) return 'puño';
   if (i && !m && !a && !me) return 'rayo';
   if (i && m && !a && !me) return 'muro';
-  if (i && m && a && me) return 'palma';
+  if (i && m && a && me) return elemento === 'agua' && esEscudo(p) ? 'escudo' : 'palma';
   return null; // gesto dudoso: se mantiene el anterior
 }
 function confirmar(nuevo) {
@@ -1750,11 +2982,19 @@ function chocar(pos, radio) {
     toco = true;
     if (d > 1e-4) { pos.x = cx + dx / d * radio; pos.z = cz + dz / d * radio; } else pos.x = x + (pos.x < x ? -1 : 1) * (mx + radio);
   };
-  for (const b of bloques) if (!b.userData.suelto && b.position.y < 1.6 && plano(pos, b.position) < 2) fuera(b.position.x, b.position.z, 0.49, 0.49);
+  const pies = pos === camara.position ? pos.y - 1.7 : pos.y; // parado arriba (o subiendo el escalón) no empuja
+  for (const b of bloques) if (!b.userData.suelto && !b.userData.escombro && b.position.y < 1.6 && pies <= b.position.y + 0.5 - ESCULTOR.paso && plano(pos, b.position) < 2) fuera(b.position.x, b.position.z, 0.49, 0.49);
   for (const m of muros) {
     if (m.userData.v) continue;
     const l = m.worldToLocal(V(pos.x, m.position.y, pos.z));
     if (Math.abs(l.x) < 2 + radio && Math.abs(l.z) < 0.35 + radio) { l.z = (l.z < 0 ? -1 : 1) * (0.35 + radio); const w = m.localToWorld(l); pos.x = w.x; pos.z = w.z; toco = true; }
+  }
+  for (const q of penascos) {
+    if (q.alto < 0.5 || pies > q.alto - ESCULTOR.paso) continue;
+    const dx = pos.x - q.x, dz = pos.z - q.z, d = Math.hypot(dx, dz), m = q.r + radio;
+    if (d >= m) continue;
+    toco = true;
+    if (d > 1e-4) { pos.x = q.x + dx / d * m; pos.z = q.z + dz / d * m; } else pos.x = q.x + m;
   }
   const d = plano(pos, ARENA);
   if (d > ARENA.r - radio) { pos.x = ARENA.x + (pos.x - ARENA.x) / d * (ARENA.r - radio); pos.z = ARENA.z + (pos.z - ARENA.z) / d * (ARENA.r - radio); toco = true; }
@@ -1764,7 +3004,7 @@ const tapado = (a, b) => { // ¿hay una pared entre a y b?
   const n = Math.ceil(a.distanceTo(b) / 0.7);
   for (let i = 1; i < n; i++) {
     const q = a.clone().lerp(b, i / n);
-    if (bloques.some(o => !o.userData.suelto && o.position.distanceTo(q) < 0.65) || muros.some(m => plano(m.position, q) < 1.6 && q.y < 2.4)) return true;
+    if (enPenasco(q) || bloques.some(o => !o.userData.suelto && o.position.distanceTo(q) < 0.65) || muros.some(m => plano(m.position, q) < 1.6 && q.y < 2.4)) return true;
   }
   return false;
 };
@@ -1776,6 +3016,7 @@ const matCinta = new THREE.MeshStandardMaterial({ color: 0x3f8f4a, roughness: 0.
 // --- El mundo: piso pintado, pasto, piedra, árboles, acantilados, santuarios, agua, cielo y ambiente ---
 // Todo es decorado: no cambia colisiones ni posiciones del juego (la zona de pelea sigue plana, y = 0).
 // Nombres propios dentro del bloque para no chocar con el resto, que comparte ámbito.
+const MAPA_PISO = {}; // texMapa, MAPA, PLAZA y POZOS para combate/14-cesped.js
 {
 const rnd = (() => { let s = 12345; return () => (s = (s * 16807) % 2147483647) / 2147483647; })(); // mismo mapa siempre
 const entre = (a, b) => a + rnd() * (b - a);
@@ -1853,6 +3094,7 @@ g2d.filter = 'none'; g2d.globalCompositeOperation = 'source-over';
 const datosMapa = g2d.getImageData(0, 0, 1024, 1024).data;
 const enMapa = (x, z) => { const i = (Math.floor(pz(z)) * 1024 + Math.floor(px(x))) * 4; return i >= 0 && i < datosMapa.length ? [datosMapa[i], datosMapa[i + 1], datosMapa[i + 2]] : [0, 0, 0]; };
 const texMapa = new THREE.CanvasTexture(lienzo); texMapa.flipY = false;
+Object.assign(MAPA_PISO, { tMapa: { value: texMapa }, MAPA, PLAZA, POZOS });
 
 // Altura del terreno: plano en la arena, lomas afuera.
 const ondaT = (x, z) => Math.sin(x * 0.071 + 1.3) * Math.cos(z * 0.063) + 0.6 * Math.sin(x * 0.15 + z * 0.11) + 0.3 * Math.sin(x * 0.31 - z * 0.27);
@@ -1878,9 +3120,10 @@ const colorElem = { value: new THREE.Color(0xff6a1f) };
       vec2 um = (pm.xz - vec2(${MAPA.x0}.0, ${MAPA.z0}.0)) / ${MAPA.lado}.0;
       vec3 mp = (um.x>0.0 && um.x<1.0 && um.y>0.0 && um.y<1.0) ? texture2D(tMapa, um).rgb : vec3(0.0);
       float brizna = d1.r*0.6 + d2.r*0.4;
-      vec3 c = mix(vec3(0.045,0.11,0.022), vec3(0.17,0.28,0.055), smoothstep(0.25,0.75,brizna));
-      c = mix(c, vec3(0.27,0.19,0.035)*(0.5+brizna), smoothstep(0.48,0.68,gr.a));                 // pasto seco
-      c = mix(c, vec3(0.03,0.1,0.035)*(0.6+brizna*1.4), smoothstep(0.55,0.35,gr.a)*smoothstep(0.4,0.65,d1.a)); // musgo oscuro
+      // verde parejo bajo el césped (14-cesped.js) que de lejos es el mismo césped visto desde arriba
+      float parche = smoothstep(0.3, 0.7, gr.a);
+      vec3 c = mix(vec3(0.13,0.25,0.045), vec3(0.13,0.25,0.045)*1.25, parche) * (0.85 + 0.3*brizna);
+      c = mix(c, mix(vec3(0.22,0.38,0.06), vec3(0.18,0.34,0.055), parche) * (0.94 + 0.12*brizna), smoothstep(4.0, 24.0, length(pm.xz - cameraPosition.xz)));
       float tierra = d1.g*0.55 + d2.g*0.45;
       vec3 ct = mix(vec3(0.075,0.036,0.018), vec3(0.3,0.17,0.085), smoothstep(0.3,0.85,tierra));
       c = mix(c, ct, smoothstep(0.3, 0.62, mp.r + (d2.a-0.5)*0.55));
@@ -1987,17 +3230,19 @@ const nacePasto = (rmax, escala) => () => {
   const t = TONOS_PASTO[Math.abs(Math.floor((Math.sin(x * 0.19) + Math.cos(z * 0.23)) * 2.4 + rnd() * 1.2)) % 5];
   return { x, z, y: alturaSuelo(x, z), e: escala * entre(0.65, 1.2) * (1 + Math.max(0, parche) * 0.35) * (sombra > 80 ? 1.3 : 1), color: t };
 };
+// Desde el 02/12 el pasto es el césped por GPU de combate/14-cesped.js. Las matas y juncos viejos se siguen
+// sembrando (y se tiran) solo para no correr el azar: así rocas, cascotes y árboles quedan donde estaban.
 const pastoCerca = sembrar(mata(6, 0.17), matPasto, 11000, nacePasto(ARENA.r + 1, 1));
-sembrar(mata(5, 0.24), matPasto, 2600, nacePasto(ARENA.r + 17, 1.5));
-pastoCerca.onBeforeRender = () => posJugador.value.copy(camara.position);
+const pastoLejos = sembrar(mata(5, 0.24), matPasto, 2600, nacePasto(ARENA.r + 17, 1.5));
 // juncos en los bordes de los estanques
-sembrar(mata(7, 0.85), matPasto, 150, () => {
+const juncos = sembrar(mata(7, 0.85), matPasto, 150, () => {
   const [cx, cz] = POZOS[Math.floor(rnd() * 3)], a = entre(0, 6.283);
   if (Math.sin(a * 3 + cx) < 0.15) return null;
   const r = RADIO + entre(0.35, 0.8);
   return { x: cx + Math.cos(a) * r, z: cz + Math.sin(a) * r, e: entre(0.6, 1.15), color: TONOS_PASTO[rnd() < 0.6 ? 3 : 4] };
 });
-// flores
+for (const m of [pastoCerca, pastoLejos, juncos]) { escena.remove(m); m.geometry.dispose(); m.dispose(); }
+// flores (pocas: son detalle sobre el césped)
 {
   const flor = new THREE.BufferGeometry(), pos = [], col = [];
   for (let i = 0; i < 5; i++) { const a = i / 5 * 6.283, b = a + 0.55, c = a - 0.55; pos.push(0, 0.1, 0, Math.cos(c) * 0.035, 0.115, Math.sin(c) * 0.035, Math.cos(a) * 0.06, 0.12, Math.sin(a) * 0.06, 0, 0.1, 0, Math.cos(a) * 0.06, 0.12, Math.sin(a) * 0.06, Math.cos(b) * 0.035, 0.115, Math.sin(b) * 0.035); col.push(0.5, 0.35, 0.1, 1, 1, 1, 1, 1, 1, 0.5, 0.35, 0.1, 1, 1, 1, 1, 1, 1); }
@@ -2005,11 +3250,12 @@ sembrar(mata(7, 0.85), matPasto, 150, () => {
   flor.setAttribute('normal', new THREE.Float32BufferAttribute(new Float32Array(pos.length).map((_, i) => i % 3 === 1 ? 1 : 0), 3));
   const colores = [0xfff2dc, 0xff5a4a, 0xffc23a, 0xb98cff].map(c => new THREE.Color(c));
   let grupo = null, quedan = 0;
-  sembrar(flor, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), 700, () => {
+  const flores = sembrar(flor, new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }), 700, () => {
     if (quedan-- <= 0) { quedan = 6 + Math.floor(rnd() * 14); grupo = { x: entre(-24, 24), z: entre(-31, 19), c: colores[Math.floor(rnd() * 4)] }; }
     const x = grupo.x + entre(-1.1, 1.1), z = grupo.z + entre(-1.1, 1.1), [t, l] = enMapa(x, z);
     return libre(x, z) && t < 60 && l < 60 ? { x, z, e: entre(0.7, 1.4), rx: entre(-0.2, 0.2), color: grupo.c } : null;
   });
+  flores.count = Math.floor(flores.count * 0.4);
 }
 
 // ---------- Piedra pintada con grietas y musgo ----------
@@ -2089,14 +3335,26 @@ for (const m of escena.children.filter(m => m.isMesh && PIEDRAS.includes(m.geome
   const deSantuario = a => SANTUARIOS.some(s => Math.abs(Math.atan2(Math.sin(a - Math.atan2(s.z - ARENA.z, s.x - ARENA.x)), Math.cos(a - Math.atan2(s.z - ARENA.z, s.x - ARENA.x)))) < 0.15);
   [2, 9, 17].forEach((semilla, v) => {
     let i = v;
-    sembrar(risco(semilla), mat, 30, () => {
+    riscos.push(sembrar(risco(semilla), mat, 30, () => {
       const a = i / 90 * 6.283 + entre(-0.02, 0.02), alto = i % 7 === 0; i += 3;
       const hueco = deSantuario(a), r = ARENA.r + (hueco ? 6.5 : alto ? 3 : 1.9) + entre(0, 0.7), h = hueco ? entre(0.6, 1.1) : alto ? entre(3.4, 5) : entre(1.1, 2.4);
       return { x: ARENA.x + Math.cos(a) * r, z: ARENA.z + Math.sin(a) * r, y: h * 0.35, s: [entre(1.2, 1.7), h, entre(1.2, 1.7)] };
-    }).castShadow = true;
+    }));
+    riscos[riscos.length - 1].castShadow = true; // la tierra los corta (juego/55-tierra-corte.js)
+  });
+  // Peñascos adentro de la arena: cubren y la tierra los corta (cada corte los rebaja). Lejos de los caminos en cruz.
+  [[-12, -12, 4, 2.0, 5.4], [12, -14, 11, 1.8, 4.6], [-13, 3, 6, 1.9, 4.2], [15, 0, 13, 1.7, 5]].forEach(([x, z, semilla, ancho, alto]) => {
+    const g = risco(semilla);
+    g.scale(ancho, alto * 0.5, ancho * 0.85); g.rotateY(semilla);
+    g.computeBoundingBox();
+    const b = g.boundingBox, m = new THREE.Mesh(g, mat);
+    m.position.set(x, alturaSuelo(x, z) - b.min.y - 0.35, z);
+    m.castShadow = m.receiveShadow = true; escena.add(m); m.updateMatrixWorld();
+    const pe = { x, z, r: Math.min(b.max.x - b.min.x, b.max.z - b.min.z) * 0.42, alto: m.position.y + b.max.y, malla: m };
+    m.userData.penasco = pe; penascos.push(pe); cortables.push(m);
   });
   // cascotes y piedritas sueltas por el piso
-  sembrar(CASCOTE, matRoca, 420, () => {
+  sembrar(CASCOTE, matRoca, 220, () => {
     const x = entre(-25, 24), z = entre(-32, 19), [, , sombra] = enMapa(x, z);
     if (!libre(x, z) || (sombra < 30 && rnd() < 0.7)) return null;
     const e = entre(0.025, sombra > 30 ? 0.14 : 0.07);
@@ -2670,7 +3928,7 @@ const halo = (color, r, x, z, fuerza) => {
   const m = new THREE.Mesh(new THREE.PlaneGeometry(r * 2, r * 2), new THREE.MeshBasicMaterial({ color, alphaMap: new THREE.CanvasTexture(c), transparent: true, opacity: fuerza, blending: THREE.AdditiveBlending, depthWrite: false }));
   m.rotation.x = -Math.PI / 2; m.position.set(x, 0.07, z); pies.add(m);
 };
-const COLUMNAS = [['fuego', -6, -2, 4, true], ['agua', -4, -16, 5, true], ['tierra', 3, -11, 3, true], ['aire', 10, 3, 4, true], ['fuego', -11, -20, 4, false], ['aire', 16, -20, 3, false]];
+const COLUMNAS = [['fuego', -6, -2, 4, true], ['agua', -4, -16, 5, true], ['tierra', 3, -11, 3, true], ['aire', 10, 3, 4, true]]; // las 2 columnas rotas se sacaron
 for (const [elem, x, z, , entera] of COLUMNAS) {
   malla(tambor(0.12, a => octogono(a, 1.15), { lados: 64, cortes: 2 }), MAT.comun, x, 0.05, z, pies);
   if (entera) halo(COLOR[elem], 2.6, x, z, 0.28);
@@ -2684,7 +3942,7 @@ for (const [elem, x, z, , entera] of COLUMNAS) {
 armarRuinas = function () {
   bloques.forEach(b => escena.remove(b));
   bloques = []; animar = []; vigilados = []; arcos = [];
-  muro('fuego', -10, -12, 5, 3, true); muro('agua', 6, -18, 5, 3, true); muro('tierra', -14, -4, 4, 3, false); muro('aire', 13, -10, 4, 3, false); muro(null, -3, -22, 6, 2, true);
+  // Sin muros de cubos (Tomi, 01/12: menos cosas y más lindas); la cobertura la dan los peñascos de 12-mapa.js.
   for (const [elem, x, z, alto, entera] of COLUMNAS) columnaElem(elem, x, z, alto, entera);
   arco(0, -18);
   bloques.sort((a, b) => a.position.y - b.position.y); // de abajo hacia arriba, como pide caerSinApoyo
@@ -2708,6 +3966,148 @@ motor.onBeforeRender = () => {
   }
 };
 escena.add(motor);
+}
+// --- Césped: tiritas de pasto armadas en la placa (02/12, pedido de Tomi: césped de verdad, parejo, sin negro) ---
+// Cada hoja sale de su número de instancia (gl_InstanceID): no hay datos por hoja en memoria.
+// Dos anillos siguen a la cámara: 0-9 m tupido y 9-28 m más ralo con hojas más anchas; más allá, el piso
+// pintado con el mismo verde (12-mapa.js). Viento, aplastado por el jugador y los enemigos, matas sueltas,
+// alguna hoja seca y nada en senderos, losas, plaza ni estanques. Las flores siguen en 12-mapa.js.
+// Medido en la GTX 1660 SUPER de Tomi (1920x1080): ~0,6-1,2 ms más por cuadro que las matas viejas.
+// Falta: versión de capas apiladas (shell texturing) para placas flojas y elegir calidad.
+{
+const CESPED = window.CESPED = { densidad: 320, alto: 0.22, mallas: [] };
+const hoja = new THREE.InstancedBufferGeometry();
+// tirita larga en 4 tramos que se afina hasta la punta (9 vértices)
+{ const pos = [], idx = [], T = [[0, 0.36], [0.3, 0.5], [0.58, 0.4], [0.82, 0.22]];
+  T.forEach(([y, w], i) => { pos.push(-w, y, 0, w, y, 0); if (i) idx.push(2*i-2, 2*i-1, 2*i+1, 2*i-2, 2*i+1, 2*i); });
+  pos.push(0, 1, 0); idx.push(6, 7, 8);
+  hoja.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  hoja.setAttribute('normal', new THREE.Float32BufferAttribute(pos.map((_, i) => i % 3 === 1 ? 1 : 0), 3));
+  hoja.setIndex(idx); }
+
+const pisadas = { value: Array.from({ length: 16 }, () => new THREE.Vector4(0, 0, 0, 0)) };
+const camXZ = { value: new THREE.Vector2() }, camAdel = { value: new THREE.Vector2(0, -1) };
+const vista = V();
+function actualizar() {
+  camXZ.value.set(camara.position.x, camara.position.z);
+  camara.getWorldDirection(vista); vista.y = 0; if (vista.lengthSq() < 1e-4) vista.set(0, 0, -1); vista.normalize();
+  camAdel.value.set(vista.x, vista.z);
+  const p = pisadas.value; let n = 0;
+  p[n++].set(camara.position.x, camara.position.z, 0.5, 1);
+  for (const e of enemigos) { if (n >= 16) break; if (e.g && e.vida > 0 && e.g.position.y < 0.4) p[n++].set(e.g.position.x, e.g.position.z, 0.55 * (e.T ? e.T.esc : 1), 1); }
+  for (; n < 16; n++) p[n].set(0, 0, 0, 0);
+}
+
+function material(anillo) {
+  const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
+  const u = { reloj: tiempo, tMapa: MAPA_PISO.tMapa, pisadas, camXZ, camAdel, haciaSolP: { value: DIR_SOL },
+    paso: { value: anillo.paso }, nLado: { value: anillo.n }, rIn: { value: anillo.rIn }, rOut: { value: anillo.rOut },
+    anchoK: { value: anillo.ancho }, alto: { value: CESPED.alto } };
+  m.userData.u = u;
+  m.onBeforeCompile = s => {
+    Object.assign(s.uniforms, u);
+    s.vertexShader = `uniform float reloj, paso, nLado, rIn, rOut, anchoK, alto; uniform vec4 pisadas[16]; uniform sampler2D tMapa;
+      uniform vec2 camXZ, camAdel; varying float alt; varying vec3 colH; varying vec3 mundoP; varying float ladoH;
+      float h1(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
+      float h2(vec2 p){ return fract(sin(dot(p, vec2(269.5,183.3)))*43758.5453); }
+      float ondaT(vec2 p){ return sin(p.x*0.071+1.3)*cos(p.y*0.063) + 0.6*sin(p.x*0.15+p.y*0.11) + 0.3*sin(p.x*0.31-p.y*0.27); }
+      float suelo(vec2 p){ float d = length(p - vec2(${ARENA.x}.0, ${ARENA.z}.0)); float k = clamp((d-31.0)/45.0, 0.0, 1.0);
+        return k*k*(3.0-2.0*k)*(7.0+4.5*ondaT(p)) + max(0.0, d-80.0)*0.04; }
+      ` + s.vertexShader
+      .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0,1.0,0.0);')
+      .replace('#include <begin_vertex>', `
+      vec3 transformed = vec3(position);
+      int nl = int(nLado);
+      vec2 celda = floor(camXZ / paso) + vec2(float(gl_InstanceID % nl), float(gl_InstanceID / nl)) - floor(nLado*0.5);
+      vec2 r = vec2(h1(celda), h2(celda));
+      vec2 raiz = (celda + r) * paso;
+      vec2 rel = raiz - camXZ; float d = length(rel);
+      // anillo (borde mezclado al azar) y lo que queda detrás de la cámara no se dibuja
+      float hk = step(rIn + (r.x-0.5)*1.6, d) * step(d, rOut + (r.y-0.5)*1.6) * step(-1.5, dot(rel, camAdel));
+      hk *= 1.0 - smoothstep(rOut*0.72, rOut, d) * step(25.0, rOut);
+      // sin pasto en senderos, losas, plaza y estanques
+      vec2 um = (raiz - vec2(${MAPA_PISO.MAPA.x0}.0, ${MAPA_PISO.MAPA.z0}.0)) / ${MAPA_PISO.MAPA.lado}.0;
+      vec3 mp = (um.x>0.0 && um.x<1.0 && um.y>0.0 && um.y<1.0) ? texture2D(tMapa, um).rgb : vec3(0.0);
+      float ruido = h1(celda + 5.3);
+      hk *= 1.0 - smoothstep(0.26, 0.5, mp.r + (ruido-0.5)*0.12);
+      hk *= 1.0 - smoothstep(0.4, 0.6, mp.g + (ruido-0.5)*0.12);
+      hk *= smoothstep(4.0, 4.6, length(raiz - vec2(${MAPA_PISO.PLAZA.x}.0, ${MAPA_PISO.PLAZA.z}.0)) + (ruido-0.5)*0.5);
+      ${MAPA_PISO.POZOS.map(([x, z]) => `hk *= smoothstep(${RADIO.toFixed(2)}, ${(RADIO + 0.5).toFixed(2)}, length(raiz - vec2(${x.toFixed(2)}, ${z.toFixed(2)})));`).join('\n      ')}
+      // manchones grandes y suaves: un poco más alto y otro verde
+      float man = 0.5 + 0.5*sin(raiz.x*0.13 + sin(raiz.y*0.17)*1.7)*cos(raiz.y*0.11 - raiz.x*0.05);
+      float H = alto * hk * (0.55 + 0.9*h2(celda + 3.1)) * (0.88 + 0.24*man);
+      // matas: de vez en cuando un manojo más alto; y zonas un poco más cortas
+      vec2 cm = floor(raiz / 1.7); vec2 cen = (cm + vec2(h1(cm + 2.1), h2(cm + 5.3))) * 1.7;
+      H *= 1.0 + step(0.86, h1(cm + 11.1)) * 1.4 * (1.0 - smoothstep(0.08, 0.42, length(raiz - cen)));
+      H *= mix(0.65, 1.0, smoothstep(0.15, 0.45, 0.5 + 0.5*sin(raiz.x*0.53 + 1.7)*sin(raiz.y*0.47 - 0.4)));
+      if (H < 0.008) { transformed = vec3(camXZ.x, -500.0, camXZ.y); alt = 0.0; colH = vec3(0.0); }
+      else {
+        float ang = h1(celda + 7.3) * 6.2832;
+        vec2 ancho = vec2(cos(ang), sin(ang)), curva = vec2(-ancho.y, ancho.x);
+        float y = position.y;
+        float W = anchoK * (0.75 + 0.5*h1(celda + 9.7));
+        // viento: ráfagas que barren el campo, más un temblor fino
+        float raf = sin(raiz.x*0.35 + raiz.y*0.22 - reloj*1.5)*0.5+0.5;
+        vec2 emp = vec2(1.0,0.45)*(0.12 + 0.55*raf*raf) + vec2(sin(reloj*2.7+raiz.x*2.0), cos(reloj*2.3+raiz.y*2.0))*0.08;
+        emp += curva * (0.25 + 0.35*h2(celda + 1.9));
+        float aplasta = 0.0;
+        for (int i = 0; i < 16; i++) {
+          vec4 q = pisadas[i]; if (q.w < 0.5) continue;
+          vec2 dd = raiz - q.xy; float k = 1.0 - smoothstep(q.z*0.45, q.z, length(dd));
+          aplasta = max(aplasta, k); emp += normalize(dd + 1e-4) * k * 1.6;
+        }
+        float altura = H * (1.0 - 0.7*aplasta);
+        vec2 lado = ancho * position.x * W;
+        vec2 doblez = emp * H * y * y;
+        float yy = y * altura * (1.0 - 0.25*min(1.0, length(emp)) * y);
+        transformed = vec3(raiz.x + lado.x + doblez.x, suelo(raiz) + yy, raiz.y + lado.y + doblez.y);
+        alt = y;
+        float k = fract(h1(celda + 4.4)*0.65 + man*0.6);
+        vec3 punta = k < 0.25 ? vec3(0.27,0.50,0.075) : k < 0.5 ? vec3(0.36,0.58,0.10) : k < 0.75 ? vec3(0.21,0.43,0.065) : vec3(0.42,0.56,0.12);
+        punta *= 0.85 + 0.3*h1(celda + 2.2);
+        colH = mix(vec3(0.11,0.21,0.04), punta, 0.3 + 0.7*y);
+        // alguna hoja seca suelta
+        if (h2(celda + 6.6) > 0.96) colH = mix(vec3(0.11,0.21,0.04), vec3(0.45,0.42,0.12), 0.3 + 0.7*y);
+        // fuera de la arena el monte se vuelve ocre, igual que el piso
+        colH = mix(colH, vec3(0.17,0.09,0.035)*(0.6+0.8*y), smoothstep(33.0, 60.0, length(raiz - vec2(${ARENA.x}.0, ${ARENA.z}.0)))*0.75);
+      }
+      mundoP = transformed; ladoH = position.x;`);
+    s.fragmentShader = 'uniform vec3 haciaSolP; varying float alt; varying vec3 colH; varying vec3 mundoP; varying float ladoH;\n' + s.fragmentShader
+      .replace('#include <color_fragment>', '#include <color_fragment>\n diffuseColor.rgb = colH * (ladoH > 0.0 ? 1.1 : 0.84);')
+      // las dos caras reciben luz como el piso (si no, la de atrás queda negra)
+      .replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal = normalize((viewMatrix * vec4(0.0,1.0,0.0,0.0)).xyz);')
+      .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+      // contraluz del atardecer en las puntas
+      float contra = pow(max(dot(normalize(mundoP - cameraPosition), haciaSolP), 0.0), 3.0);
+      totalEmissiveRadiance += diffuseColor.rgb * vec3(1.6,0.9,0.25) * contra * alt * alt * 1.4;
+      totalEmissiveRadiance += diffuseColor.rgb * 0.22; // algo de luz propia: verde vivo, nunca negro`);
+  };
+  m.customProgramCacheKey = () => 'cesped-gpu';
+  return m;
+}
+
+CESPED.armar = (densidad = CESPED.densidad) => {
+  for (const m of CESPED.mallas) { escena.remove(m); m.material.dispose(); }
+  CESPED.mallas = []; CESPED.densidad = densidad;
+  const p0 = 1 / Math.sqrt(densidad);
+  const anillos = [
+    { paso: p0, rIn: -9, rOut: 9, ancho: 0.034 },
+    { paso: p0 * 2.4, rIn: 9, rOut: 28, ancho: 0.034 * 1.9 },
+  ];
+  let total = 0;
+  for (const a of anillos) {
+    a.n = Math.ceil(2 * (a.rOut + 1) / a.paso) + 2;
+    const g = hoja.clone(); g.instanceCount = a.n * a.n; total += g.instanceCount;
+    const m = new THREE.Mesh(g, material(a));
+    m.frustumCulled = false; m.receiveShadow = true; m.castShadow = false;
+    if (!CESPED.mallas.length) m.onBeforeRender = actualizar;
+    escena.add(m); CESPED.mallas.push(m);
+  }
+  CESPED.hojas = total;
+  return total;
+};
+
+CESPED.armar();
 }
 function muroEnemigo(e) {
   const p = e.g.position, d = V(camara.position.x - p.x, 0, camara.position.z - p.z).normalize();
@@ -2746,7 +4146,7 @@ function pasoPuas(dt) {
     }
     if (!q.pego && plano(q.pos, camara.position) < 1 && camara.position.y < 2.2) { q.pego = true; danioJugador(18, camara.position.clone().sub(q.dir)); }
     const pared = V(q.pos.x, 0.8, q.pos.z);
-    if (q.vida <= 0 || plano(q.pos, ARENA) > ARENA.r || bloques.some(b => b.position.distanceTo(pared) < 0.8) || muros.some(m => !m.userData.enemigo && plano(m.position, pared) < 1.4)) puas.splice(i, 1);
+    if (q.vida <= 0 || plano(q.pos, ARENA) > ARENA.r || enPenasco(pared) || bloques.some(b => b.position.distanceTo(pared) < 0.8) || muros.some(m => !m.userData.enemigo && plano(m.position, pared) < 1.4)) puas.splice(i, 1);
   }
   for (let i = restos.length - 1; i >= 0; i--) {
     const r = restos[i]; r.vida -= dt;
@@ -2862,7 +4262,11 @@ function danioJugador(n, desde) {
   if (caido || n <= 0 || esquivando > 0) return;
   if (desde) { origenGolpe.copy(desde); marcaGolpe = 1.2; }
   vida = Math.max(0, vida - n); sinDanio = 0; son('danio');
-  sacudida = Math.max(sacudida, 0.2); $('golpe').style.opacity = Math.min(0.8, 0.25 + n / 40);
+  sacudida = Math.max(sacudida, Math.min(0.6, 0.18 + n / 60)); $('golpe').style.opacity = Math.min(0.8, 0.25 + n / 40);
+  // Que se sienta: te empuja para atrás del golpe y, si es fuerte, te levanta un poco (Tomi, 01/12).
+  const desdeDonde = desde ? camara.position.clone().sub(desde).setY(0) : V(0, 0, 1).applyQuaternion(camara.quaternion).setY(0);
+  if (desdeDonde.lengthSq() > 1e-4) empujon.addScaledVector(desdeDonde.normalize(), Math.min(11, 3 + n * 0.3));
+  if (n >= 18) velY = Math.max(velY, 2.5 + Math.min(3, n / 15));
   if (!vida) { son('caido'); caido = true; reiniciarMovimientos(); }
 }
 function nuevaOleada() {
@@ -2892,6 +4296,238 @@ function reiniciarCombate() {
   armarRuinas();
 }
 
+// Cuchillas de hielo (2026-12-01): hojas largas de doble filo con púas atrás, borde que brilla,
+// giran al volar, se clavan en el enemigo y estallan en esquirlas. Más daño que antes (7 -> 16), dientes de sierra en los filos.
+// Reemplaza lanzarCuchillas/pasoCuchillas (juego/50) y herirCuchilla (combate/30); va antes de 65-duelo.
+{
+  // Hoja: rombo aplanado largo (punta en +z) + dos púas hacia atrás + espiga corta.
+  const parte = (sx, sy, sz, x, z, giro) => {
+    const g = new THREE.OctahedronGeometry(1); g.scale(sx, sy, sz);
+    if (giro) g.rotateY(giro);
+    g.translate(x, 0, z); return g;
+  };
+  const geoHoja = mergeGeometries([
+    parte(0.17, 0.035, 0.95, 0, 0.25),            // hoja: de -0.7 a 1.2, filo fino
+    parte(0.05, 0.02, 0.32, -0.15, -0.38, -0.45), // púa izquierda, hacia atrás y afuera
+    parte(0.05, 0.02, 0.32, 0.15, -0.38, 0.45),   // púa derecha
+    parte(0.06, 0.05, 0.2, 0, -0.78, 0),          // espiga
+    // Dientes de sierra a lo largo de los dos filos, asomando del borde: se ve que corta.
+    ...[0.75, 0.35, -0.05].flatMap((z, i) => [-1, 1].map(s => parte(0.035, 0.015, 0.14 - i * 0.02, s * 0.17 * (1 - Math.abs(z - 0.25) / 0.95), z, s * 0.7)))
+  ]);
+  geoHoja.computeVertexNormals();
+  const matHoja = new THREE.MeshPhysicalMaterial({ color: 0xe4f9ff, emissive: 0x3aa8ff, emissiveIntensity: 1.15, roughness: 0.03, metalness: 0.1, clearcoat: 1, clearcoatRoughness: 0, flatShading: true, transparent: true, opacity: 0.94 });
+  // Halo del filo: misma hoja un poco más grande, de espaldas y aditiva.
+  const matFilo = new THREE.MeshBasicMaterial({ color: 0x8fe6ff, transparent: true, opacity: 0.42, side: THREE.BackSide, blending: THREE.AdditiveBlending, depthWrite: false });
+  const ESC_VUELO = 1.05, ESC_ARO = 0.23, DANIO = 16;
+  const hoja = () => {
+    const m = new THREE.Mesh(geoHoja, matHoja); m.castShadow = true;
+    const f = new THREE.Mesh(geoHoja, matFilo); f.scale.set(1.25, 1.6, 1.06); m.add(f);
+    return m;
+  };
+  // Las del aro en la mano también son hojas (más chicas), apuntando hacia adelante.
+  enAro.forEach(m => { m.geometry = geoHoja; m.material = matHoja; const f = new THREE.Mesh(geoHoja, matFilo); f.scale.set(1.25, 1.6, 1.06); m.add(f); });
+
+
+  let ultimaClavada = null;
+  herirCuchilla = function (pos) {
+    const e = enemigos.find(o => o.vida > 0 && pecho(o).distanceTo(pos) < 1.1 * o.T.esc);
+    ultimaClavada = e || null;
+    if (e) herir(e, DANIO, { hielo: 2, fuerza: 2.5 });
+    return !!e;
+  };
+
+  lanzarCuchillas = function () {
+    const n = cuantasCuchillas(), mano = manoEnMundo(), dir = direccion().normalize();
+    const meta = camara.position.clone().addScaledVector(dir, 16);
+    son('lanzaHielo');
+    for (let i = 0; i < n; i++) {
+      const m = hoja(); m.scale.setScalar(ESC_VUELO);
+      m.position.copy(enAro[i].visible ? enAro[i].position : mano);
+      const blanco = meta.clone().add(V(al(-0.9, 0.9), al(-0.5, 0.5), al(-0.9, 0.9)));
+      m.lookAt(blanco); m.rotateZ(al(0, Math.PI)); m.visible = false; escena.add(m);
+      cuchillas.push({ m, v: blanco.sub(m.position).normalize().multiplyScalar(38), espera: i * 0.035, vida: 2, giro: (i % 2 ? 1 : -1) * 16 });
+    }
+    sacudida = Math.max(sacudida, 0.14);
+  };
+
+  const estallar = (pos, fuerte) => {
+    emitir(fuerte ? 18 : 12, pos, { color: 0xe8fbff, tam: 0.07, vel: fuerte ? 5 : 4, g: 9, vida: 0.55, alfa: 1 });
+    emitir(6, pos, { color: 0x9fe8ff, tam: 0.22, vel: 0.8, vida: 0.4, alfa: 0.5, crece: 1.5 });
+    son('cristal', pos, fuerte ? 0.9 : 0.7);
+  };
+
+  pasoCuchillas = function (dt, mano) {
+    const n = hielo && agua > 0 ? cuantasCuchillas() : 0;
+    enAro.forEach((m, i) => {
+      m.visible = i < n; if (!m.visible) return;
+      // Corona de filos: cada hoja apunta hacia afuera del aro, un poco inclinada hacia adelante.
+      const a = i / n * Math.PI * 2 + tiempo.value * 2, r = 0.26 + agua * 0.05;
+      const radial = V(Math.cos(a), Math.sin(a), -0.35).applyQuaternion(camara.quaternion);
+      m.position.copy(mano).addScaledVector(V(Math.cos(a), Math.sin(a), 0).applyQuaternion(camara.quaternion), r);
+      m.lookAt(m.position.clone().add(radial));
+      m.scale.setScalar(ESC_ARO);
+    });
+    for (let i = cuchillas.length - 1; i >= 0; i--) {
+      const q = cuchillas[i];
+      if (q.espera > 0) { q.espera -= dt; if (q.espera <= 0) { q.m.visible = true; son('cuchilla'); } continue; }
+      q.m.visible = true;
+      // Clavada: queda en el enemigo un momento, temblando, y después estalla.
+      if (q.clavada) {
+        q.clavada.t -= dt;
+        const e = q.clavada.e;
+        if (e && e.g) q.m.position.copy(pecho(e)).add(q.clavada.off);
+        q.m.rotateY(Math.sin(tiempo.value * 60) * 0.01);
+        if (q.clavada.t <= 0 || !e || e.vida <= 0) { estallar(q.m.position, false); escena.remove(q.m); cuchillas.splice(i, 1); }
+        continue;
+      }
+      let pego = false, enemigo = null;
+      for (let s = 0; s < 3 && !pego; s++) {
+        q.m.position.addScaledVector(q.v, dt / 3);
+        ultimaClavada = null; // las del duelo (tiradas por el rival) no pasan por la nuestra
+        if (typeof herirCuchilla === 'function' && herirCuchilla(q.m.position)) { pego = true; enemigo = ultimaClavada; }
+        else pego = chocaPared(q.m.position) || q.m.position.y < 0.12;
+      }
+      q.m.rotateZ(q.giro * dt);
+      q.vida -= dt;
+      // Estela: escarcha fina y un brillo celeste detrás de la punta.
+      emitir(1, q.m.position, { color: 0xdff8ff, tam: 0.06, vel: 0.2, vida: 0.3 });
+      emitir(1, q.m.position, { color: 0x7fdcff, tam: 0.12, vel: 0.05, vida: 0.18, alfa: 0.45 });
+      if (pego && enemigo && enemigo.vida > 0) {
+        // Se hunde un poco y queda clavada.
+        const off = q.m.position.clone().addScaledVector(q.v.clone().normalize(), 0.15).sub(pecho(enemigo));
+        q.clavada = { e: enemigo, off, t: 0.6 };
+        sacudida = Math.max(sacudida, 0.06);
+        emitir(8, q.m.position, { color: 0xe8fbff, tam: 0.05, vel: 3, g: 9, vida: 0.35, alfa: 1 });
+        son('cristal', q.m.position, 0.5);
+        continue;
+      }
+      if (pego || q.vida <= 0) {
+        if (pego) estallar(q.m.position, true);
+        escena.remove(q.m); cuchillas.splice(i, 1);
+      }
+    }
+  };
+}
+// Pista de hielo (2026-12-01, v2 "surf"): con agua, mantener Espacio. Un toque sigue siendo saltar.
+// Referencia de Tomi: surfear sobre una ola que se va congelando: salvaje, no una línea recta.
+// Vas balanceándote en S (la cámara se inclina en las curvas), subís y bajás como en la cresta de una ola,
+// con oleadas de velocidad. Es surf sobre hielo: saltan esquirlas a los costados; la espuma es solo un detalle.
+// Doblar: girando la cámara (mano al borde o Q / E) y A / D (la curva se exagera). Al soltar seguís un poco y caés.
+{
+  const ALTO = 1.0, RAPIDEZ = 10, ESPERA = 0.15, MAX = 1500, ADELANTE = 4.5, CADA = 0.38;
+  // Tramo: racimo de cristales de hielo. Una placa facetada para pisar, púas que salen inclinadas
+  // hacia los costados y hacia atrás, y cristales colgando abajo.
+  const cristal = (sx, sy, sz, x, y, z, rx, rz) => { const g = new THREE.OctahedronGeometry(1); g.scale(sx, sy, sz); g.rotateX(rx || 0); g.rotateZ(rz || 0); g.translate(x, y, z); return g; };
+  // Lomo grueso de hielo escarchado (como una ola congelada): placa para pisar, cuerpo macizo abajo,
+  // cristales a los costados y carámbanos. Los tramos se pisan entre sí y forman una pista continua.
+  const geo = mergeGeometries([
+    cristal(0.95, 0.16, 0.62, 0, 0, 0), cristal(0.72, 0.55, 0.6, 0, -0.4, 0),
+    cristal(0.08, 0.45, 0.08, -0.78, 0.15, 0.05, -0.5, 0.8), cristal(0.07, 0.34, 0.07, -0.6, 0.08, -0.25, -0.7, 0.5),
+    cristal(0.08, 0.45, 0.08, 0.78, 0.15, 0.05, -0.5, -0.8), cristal(0.07, 0.34, 0.07, 0.6, 0.08, -0.25, -0.7, -0.5),
+    cristal(0.1, 0.45, 0.1, 0.2, -0.85, 0, 0, 0.2), cristal(0.07, 0.3, 0.07, -0.3, -0.75, 0.1, 0.2, -0.3)
+  ]);
+  const mat = new THREE.MeshPhysicalMaterial({ color: 0xffffff, emissive: 0x3a7fb8, emissiveIntensity: 0.22, roughness: 0.28, metalness: 0.02, clearcoat: 0.7, clearcoatRoughness: 0.15, flatShading: true });
+  const tramos = new THREE.InstancedMesh(geo, mat, MAX);
+  tramos.count = 0; tramos.frustumCulled = false; tramos.castShadow = true; tramos.receiveShadow = true;
+  escena.add(tramos);
+  const colorT = new THREE.Color();
+  const lista = [], m4 = new THREE.Matrix4(), q4 = new THREE.Quaternion(), e4 = new THREE.Euler(0, 0, 0, 'YXZ'), esc = V();
+  let base = 1, sostenido = 0, desliza = 0, ultimo = null, sonido = 0, fase = 0, inclina = 0, rumbo = 0;
+  const vel = V();
+  window.empujePista = 0; window.frentePista = V();
+  const fuenteHielo = { x: 1e6, z: 1e6, hielo: true }; ESTANQUES.push(fuenteHielo);
+  let tomar = 0;
+
+  // La pista queda: no se derrite. Solo se rehacen las matrices cuando cambia la lista.
+  const fijar = (s, i) => {
+    q4.setFromEuler(e4.set(0, s.yaw, s.roll));
+    esc.set(s.ancho, 0.8 + s.ancho * 0.3, 1);
+    m4.compose(s.pos, q4, esc); tramos.setMatrixAt(i, m4);
+    tramos.setColorAt(i, colorT.setHSL(0.55, 0.5 * s.tono, 0.86 + 0.12 * (1 - s.tono)));
+  };
+  const rehacer = () => { lista.forEach(fijar); tramos.count = lista.length; tramos.instanceMatrix.needsUpdate = true; if (tramos.instanceColor) tramos.instanceColor.needsUpdate = true; };
+  const poner = (pos, yaw, ladeo) => {
+    // Cada tramo un poco distinto: ancho, giro, ladeo y tono, como agua que se congeló de golpe.
+    const s = { pos: pos.clone(), yaw: yaw + al(-0.15, 0.15), roll: ladeo + al(-0.2, 0.2), ancho: al(0.9, 1.4), tono: Math.random() };
+    agregar(s);
+    if (window.alPonerTramo) window.alPonerTramo(s); // duelo (combate/66): se lo avisa al rival
+  };
+  // Suma un tramo ya definido a la pista; el duelo lo usa para los cristales que va dejando el rival (window.ponerTramoAjeno).
+  const agregar = s => {
+    const pos = s.pos;
+    if (lista.length >= MAX) { lista.shift(); lista.push(s); rehacer(); }
+    else { lista.push(s); fijar(s, lista.length - 1); tramos.count = lista.length; tramos.instanceMatrix.needsUpdate = true; tramos.instanceColor.needsUpdate = true; }
+    emitir(3, pos, { color: 0xe8f8ff, tam: 0.07, vel: 1.8, g: 7, vida: 0.45, alfa: 0.95, radio: 0.5 });
+  };
+  window.ponerTramoAjeno = agregar;
+  window.tramosPista = () => lista.length;
+
+  window.pasoPista = dt => {
+    sostenido = teclas.Space ? sostenido + dt : 0;
+    const quiere = elemento === 'agua' && sostenido > ESPERA && !caido;
+    const f = V(0, 0, -1).applyQuaternion(camara.quaternion); f.y = 0; f.normalize(); // sin direccion(): esa toca la ayuda de puntería
+    const lado = V(-f.z, 0, f.x); // derecha
+    if (quiere) {
+      if (desliza === 0) { son('congelar'); son('torrente', null, 0.8); ultimo = null; fase = 0; rumbo = 0; base = Math.max(ALTO, camara.position.y - 1.7); }
+      desliza = Math.min(1, desliza + dt * 5);
+      fase += dt;
+      // Vaivén en S: el rumbo oscila a los costados de donde mirás; A / D lo empujan más.
+      const aD = (teclas.KeyD ? 1 : 0) - (teclas.KeyA ? 1 : 0);
+      const quiereRumbo = Math.sin(fase * 1.1) * 0.32 + Math.sin(fase * 0.45 + 1) * 0.15 + aD * 0.6;
+      rumbo += (quiereRumbo - rumbo) * Math.min(1, dt * 2.5);
+      const dir = f.clone().multiplyScalar(Math.cos(rumbo)).addScaledVector(lado, Math.sin(rumbo));
+      // Oleadas de velocidad.
+      const rapidez = RAPIDEZ * (1 + 0.12 * Math.sin(fase * 0.8));
+      vel.lerp(dir.multiplyScalar(rapidez), Math.min(1, dt * 3));
+      // Altura: la mira arriba te hace subir la pista, abajo la baja (zona muerta en el medio). Encima, un vaivén suave de ola.
+      const m = 0.5 - apunte.y, sube = Math.abs(m) < 0.08 ? 0 : (m - Math.sign(m) * 0.08) * 9;
+      base = Math.min(7, Math.max(0.4, base + sube * dt));
+      const alto = base + 0.15 * Math.sin(fase * 1.3);
+      const alt = camara.position.y - 1.7;
+      camara.position.y = 1.7 + alt + (alto - alt) * Math.min(1, dt * 5);
+      velY = 0;
+      // La cámara se inclina hacia adentro de la curva.
+      const curva = (quiereRumbo - rumbo) * 4 + rumbo * 0.6;
+      inclina += (-curva * 0.14 - inclina) * Math.min(1, dt * 3);
+      const vd = vel.clone().normalize();
+      const pie = V(camara.position.x, camara.position.y - 1.7 - 0.08, camara.position.z);
+      const frente = pie.clone().addScaledVector(vd, ADELANTE); frente.y = Math.max(0.3, pie.y + 0.1 + sube * 0.35);
+      if (!ultimo) { for (let d = 0; d <= ADELANTE; d += CADA) poner(pie.clone().addScaledVector(vd, d), Math.atan2(vd.x, vd.z), inclina); ultimo = frente.clone(); }
+      while (plano(ultimo, frente) > CADA) {
+        const hacia = frente.clone().sub(ultimo); hacia.y = 0; hacia.normalize();
+        ultimo.addScaledVector(hacia, CADA); ultimo.y += (frente.y - ultimo.y) * 0.5;
+        poner(ultimo, Math.atan2(hacia.x, hacia.z), inclina * 2);
+      }
+      window.frentePista.copy(frente);
+      if ((sonido -= dt) <= 0) { son(Math.random() < 0.5 ? 'cristal' : 'impactoAgua', frente, 0.3); sonido = 0.16; }
+      // Esquirlas de hielo que saltan de los costados y un poco de espuma de detalle bajo los pies.
+      const atras = vd.clone().multiplyScalar(-4);
+      if (Math.random() < dt * 10) emitir(1, pie, { color: 0xf4fbff, tam: al(0.12, 0.22), crece: 0.3, vel: 0.8, sube: 1, g: 6, vida: 0.4, alfa: 0.6, radio: 0.4, dir: atras });
+      for (const s of [-1, 1]) if (Math.random() < dt * 35) emitir(2, pie.clone().addScaledVector(lado, s * 0.7), { color: Math.random() < 0.5 ? 0xffffff : 0xaee6ff, tam: al(0.04, 0.09), vel: 1, sube: 3, g: 10, vida: 0.55, alfa: 1, radio: 0.3, dir: lado.clone().multiplyScalar(s * al(3, 6)).addScaledVector(vd, -2) });
+    } else {
+      desliza = Math.max(0, desliza - dt * 4);
+      vel.multiplyScalar(Math.max(0, 1 - dt * 2.5));
+      inclina *= Math.max(0, 1 - dt * 8);
+      ultimo = null;
+    }
+    if (vel.lengthSq() > 0.01) camara.position.addScaledVector(vel, dt);
+    camara.rotation.z = inclina;
+    window.empujePista = desliza;
+
+    // El hielo de la pista es agua para el maestro: cuenta como fuente (el aro y el hilo salen de ahí)
+    // y juntar agua con el puño la va desarmando, tramo por tramo, desde el más cercano.
+    let cerca = null, dc = Infinity;
+    for (const s of lista) { const d = plano(s.pos, camara.position); if (d < dc) { dc = d; cerca = s; } }
+    if (cerca) { fuenteHielo.x = cerca.pos.x; fuenteHielo.z = cerca.pos.z; } else fuenteHielo.x = fuenteHielo.z = 1e6;
+    if (juntando && fuente === fuenteHielo && cerca && (tomar -= dt) <= 0) {
+      tomar = 0.12;
+      lista.splice(lista.indexOf(cerca), 1); rehacer();
+      const hacia = manoEnMundo().sub(cerca.pos);
+      emitir(14, cerca.pos, { color: 0xdff6ff, tam: 0.1, vel: 0.6, vida: hacia.length() / 9, alfa: 0.9, radio: 0.4, dir: hacia.normalize().multiplyScalar(9) });
+      if (Math.random() < 0.4) son('cristal', cerca.pos, 0.3);
+    }
+  };
+}
 // --- Soldado de fuego (reemplaza al corredor): modelo de Blender por piezas y poses por código ---
 // El modelo sale de fuente/modelos/soldado.py. Ejes: mira a +Z; brazo o pierna hacia adelante = x negativo.
 const ART = ['cadera', 'torso', 'cabeza', 'brazoI', 'codoI', 'brazoD', 'codoD', 'musloI', 'rodillaI', 'musloD', 'rodillaD'];
@@ -3234,21 +4870,32 @@ function limpiarCaidos() { caidos.splice(0).forEach(c => { escena.remove(c.e.g);
     if (!der || !izq) return;
     const ahora = tiempo.value;
     let nombre = gesto;
+    const pista = window.empujePista || 0; // pista de hielo: las dos manos tiran hielo adelante
+    if (pista > 0.3) nombre = 'palma';
     if (nombre === 'muro') nombre = elemento === 'fuego' ? 'cuatro' : 'dos';
     const pose = POSES[nombre] || POSES.quieto;
     const k = 1 - Math.exp(-dt * 14);
-    acercar(actual, pose, k);
-    acercar(actualI, nombre === 'palma' && elemento !== 'tierra' ? { ...POSES.baja, pos: [0.46, -0.52, -0.84] } : POSES.baja, k * 0.5);
+    // Trepar o saltar un obstáculo: las dos manos se apoyan en el borde y empujan (juego/58-agil.js).
+    const ag = window.agarreAgil ? window.agarreAgil() : null;
+    if (ag) {
+      // corriendo por la pared (ag.pared) las manos se turnan: una arriba buscando, la otra abajo
+      const mano = alto => ({ ...POSES.palma, pos: [0.3, -0.12 + alto * 0.35, -0.8], rot: [0.32 + alto * 0.3, 0.2, -0.12], dedos: [0.35, 0.55, 0.55, 0.6, 0.65], abre: 1 });
+      const lado = ag.pared === undefined ? 0 : ag.pared * 0.7;
+      const kr = 1 - Math.exp(-dt * 28);
+      acercar(actual, mano(ag.alto + lado), kr); acercar(actualI, mano(ag.alto - lado), kr);
+    } else acercar(actual, pose, k);
+    if (!ag) acercar(actualI, pista > 0.3 ? POSES.palma : nombre === 'palma' && elemento !== 'tierra' ? { ...POSES.baja, pos: [0.46, -0.52, -0.84] } : POSES.baja, k * 0.5);
 
     // respiración, balanceo al caminar, seguimiento de la mira y empujón al lanzar
     const v = dt ? Math.hypot(camara.position.x - previa.x, camara.position.z - previa.z) / dt : 0; previa.copy(camara.position);
     andar += (Math.min(1, v / 6) - andar) * Math.min(1, dt * 6); paso0 += dt * (6 + v);
     empuje = Math.max(0, empuje - dt * 3.2);
     const golpe = Math.sin(Math.PI * Math.pow(1 - empuje, 0.55)) * (empuje > 0 ? 1 : 0);
+    const tr = pista * Math.max(0, Math.sin(ahora * 12)), tl = pista * Math.max(0, -Math.sin(ahora * 12));
     const ax = apunte.x - 0.5, ay = apunte.y - 0.5;
     const bx = Math.sin(paso0) * 0.018 * andar, by = Math.abs(Math.cos(paso0)) * 0.026 * andar + Math.sin(ahora * 1.7) * 0.006;
-    poner(der, actual, [ax * 0.34 + bx - golpe * 0.1, -ay * 0.2 + by + golpe * 0.07, -golpe * 0.34], [-ay * 0.45 - golpe * 0.12, -ax * 0.6, golpe * 0.5]);
-    poner(izq, actualI, [-bx, Math.abs(Math.sin(paso0)) * 0.026 * andar + Math.sin(ahora * 1.7 + 2) * 0.006 - golpe * 0.04, golpe * 0.06], [0, 0, 0]);
+    poner(der, actual, [ax * 0.34 + bx - golpe * 0.1 - tr * 0.08, -ay * 0.2 + by + golpe * 0.07 + tr * 0.05 - pista * 0.17, -golpe * 0.34 - tr * 0.32], [-ay * 0.45 - golpe * 0.12 - pista * 0.55, -ax * 0.6, golpe * 0.5]);
+    poner(izq, actualI, [-bx, Math.abs(Math.sin(paso0)) * 0.026 * andar + Math.sin(ahora * 1.7 + 2) * 0.006 - golpe * 0.04 + tl * 0.05 - pista * 0.17, golpe * 0.06 - tl * 0.32], [-pista * 0.55, 0, 0]);
     camara.updateMatrixWorld(true);
 
     window.puntoElem = der.grupo.position.clone().add(V(actual.elem[0], actual.elem[1], actual.elem[2]));
@@ -3294,6 +4941,14 @@ function limpiarCaidos() { caidos.splice(0).forEach(c => { escena.remove(c.e.g);
     matViento.opacity = 0.35 + fuerza * 0.5;
 
     if (dt === 0) return;
+    if (pista > 0.3) {
+      // Chorros de hielo de las dos palmas hacia la punta de la pista.
+      const pIzq = izq.huesos.mano.getWorldPosition(V());
+      for (const [p, k] of [[palma, tr], [pIzq, tl]]) {
+        const hacia = window.frentePista.clone().sub(p);
+        emitir(2 + Math.round(k * 3), p, { color: 0xe8fbff, tam: 0.08, vel: 0.3, crece: 0.15, vida: hacia.length() / 14, alfa: 0.95, radio: 0.04, dir: hacia.normalize().multiplyScalar(14) });
+      }
+    }
     if (elemento === 'fuego') {
       // llamitas en los nudillos y en la palma; crecen al cargar
       for (const n of ['d1a', 'd2a', 'd3a', 'd4a']) if (Math.random() < 0.28 + fuerza * 0.5) destello(1, punto(n).addScaledVector(arriba, 0.015), { tam: 0.022 + fuerza * 0.03, vida: 0.28, vel: 0.04, sube: 0.28 + fuerza * 0.3, alfa: 0.4, radio: 0.012 });
@@ -3388,7 +5043,7 @@ function esquivarZonas(e) {
   if (e.tipo === 'mole' || e.jefe || e.estado !== 'ir' || e.esquiva > 0) return;
   for (const z of [...tornados, ...murosFuego]) {
     const pos = z.centro || z.position;
-    if (e.vistos.has(z) || plano(e.g.position, pos) > 4) continue;
+    if (e.vistos.has(z) || plano(e.g.position, pos) > (z.ancho ? z.ancho / 2 + 1.8 : 4)) continue;
     e.vistos.add(z);
     if (Math.random() < 0.5) { e.esquiva = 0.45; e.dirEsquiva.set(e.g.position.x - pos.x, 0, e.g.position.z - pos.z).normalize(); }
   }
@@ -3425,7 +5080,7 @@ function dañoContinuo(dt) {
   }
   for (const w of murosFuego) for (const e of enemigos) {
     const rel = e.g.position.clone().sub(w.centro);
-    if (Math.abs(rel.dot(w.lado)) < MURO_FUEGO.ancho / 2 + 0.3 && Math.abs(rel.dot(w.dir)) < 0.9) herir(e, 18 * dt, { quema: 3 });
+    if (Math.abs(rel.dot(w.lado)) < w.ancho / 2 + 0.3 && Math.abs(rel.dot(w.dir)) < 0.9) herir(e, 18 * dt, { quema: 3 });
   }
   for (const m of muros) if (m.userData.v) for (const e of enemigos) {
     const l = m.worldToLocal(pecho(e));
@@ -3448,13 +5103,25 @@ function moverEnemigo(e, i, dt) {
   e.mat.emissive.setHex(e.golpe > 0 ? 0xffffff : e.hielo > 0 ? 0x1d5a80 : e.quema > 0 ? 0x6a1e00 : 0x000000);
 
   // Salto y empujones
-  e.vy -= 16 * dt; p.y = Math.max(0, p.y + e.vy * dt); if (p.y === 0) e.vy = Math.max(0, e.vy);
+  // Pisan lo mismo que el jugador: ruinas, peñascos y esculturas (juego/58-agil.js).
+  const suelo = pisoTotal(p.x, p.z, p.y);
+  e.vy -= 16 * dt; p.y = Math.max(suelo, p.y + e.vy * dt); if (p.y === suelo) e.vy = Math.max(0, e.vy);
+  e.trepar = (e.trepar || 0) - dt;
   p.addScaledVector(e.empuje, dt); e.empuje.multiplyScalar(Math.max(0, 1 - 5 * dt));
+  // Trepando: apenas pasa el borde, se mete arriba (si no, el salto alto lo deja caer otra vez).
+  if (e.sube) {
+    e.sube.t -= dt;
+    if (p.y > e.sube.y - ESCULTOR.paso) {
+      const dx = e.sube.x - p.x, dz = e.sube.z - p.z, d = Math.hypot(dx, dz), k = Math.min(1, 7 * dt / Math.max(d, 1e-3));
+      p.x += dx * k; p.z += dz * k; if (d < 0.1) e.sube = null;
+    }
+    if (e.sube && (e.sube.t <= 0 || (e.vy <= 0 && p.y <= suelo + 0.01 && p.y < e.sube.y - 1))) e.sube = null;
+  }
   // El soldado dispara en pleno salto; si lo frenan antes, no sale.
   if (e.disparo > 0) { e.disparo -= dt; if (e.hielo > 0 || e.aturdido > 0) e.disparo = 0; else if (e.disparo <= 0) patadaDeFuego(e); }
 
   const hacia = V(yo.x - p.x, 0, yo.z - p.z), dist = hacia.length() || 1; hacia.divideScalar(dist);
-  const libre = e.hielo <= 0 && e.aturdido <= 0 && p.y < 0.2 && !caido;
+  const libre = e.hielo <= 0 && e.aturdido <= 0 && p.y - suelo < 0.2 && !caido;
   let andar = V(), mirar = true;
   if (libre) {
     esquivarZonas(e);
@@ -3542,9 +5209,19 @@ function moverEnemigo(e, i, dt) {
     const largo = T.vel * dt * Math.min(paso, e.esquiva > 0 ? 2.4 : 1);
     andar.divideScalar(paso);
     // Si adelante hay una pared, prueba desviándose hasta encontrar paso.
+    // Si es algo que se puede trepar (hasta ~6 m: peñascos; corren por la pared como el jugador), salta y se sube como el jugador.
+    const fx = p.x + andar.x * 0.9, fz = p.z + andar.z * 0.9;
+    if (e.trepar <= 0 && libre && chocar(V(fx, p.y, fz), 0.4 * T.esc)) {
+      const bx = p.x + andar.x * 1.1, bz = p.z + andar.z * 1.1, alto = pisoTotal(bx, bz, p.y + 6.2) - p.y;
+      const hayLugar = pisoTotal(bx, bz, p.y + alto + 1.2) <= p.y + alto + 0.3; // no saltar a mitad de una columna más alta
+      if (alto > 0.5 && alto < 6.2 && hayLugar && e.tipo !== 'mole') {
+        e.vy = Math.sqrt(2 * 16 * (alto + 0.35)); e.empuje.addScaledVector(andar, 3.2); e.trepar = 1.2;
+        e.sube = { x: p.x + andar.x * 1.5, z: p.z + andar.z * 1.5, y: p.y + alto, t: 1.6 }; son('salto', p, 0.6);
+      }
+    }
     for (const giro of [0, 0.7, -0.7, 1.4, -1.4, 2.2, -2.2]) {
       const d = andar.clone().applyAxisAngle(V(0, 1, 0), giro * e.lado);
-      if (!chocar(V(p.x + d.x * 0.9, 0, p.z + d.z * 0.9), 0.4 * T.esc)) { andar.copy(d); break; }
+      if (!chocar(V(p.x + d.x * 0.9, p.y, p.z + d.z * 0.9), 0.4 * T.esc)) { andar.copy(d); break; }
     }
     p.addScaledVector(andar, largo); e.paso += largo * 3;
   }
@@ -3594,9 +5271,9 @@ function pasoCombate(dt) {
     else if (o.fuego) destello(3, previo, { tam: 0.4, vida: 0.3, vel: 0.5, radio: 0.12, alfa: 0.6 });
     else destello(1, previo, { color: [1.6, 0.35, 2.8], tam: 0.2, vida: 0.25, vel: 0.2, alfa: 0.5 });
     // La paran las paredes, los dos muros y tu propio proyectil.
-    const frenada = bloques.some(b => b.position.distanceTo(o.m.position) < 0.65) ||
+    const frenada = enPenasco(o.m.position) || bloques.some(b => b.position.distanceTo(o.m.position) < 0.65) ||
       muros.some(m => { const l = m.worldToLocal(o.m.position.clone()); return Math.abs(l.x) < 2.1 && Math.abs(l.z) < 0.5 && Math.abs(l.y) < 1.5; }) ||
-      murosFuego.some(w => { const r = o.m.position.clone().sub(w.centro); return Math.abs(r.dot(w.lado)) < MURO_FUEGO.ancho / 2 + 0.3 && Math.abs(r.dot(w.dir)) < 0.5 && r.y < MURO_FUEGO.alto; }) ||
+      murosFuego.some(w => { const r = o.m.position.clone().sub(w.centro); return Math.abs(r.dot(w.lado)) < w.ancho / 2 + 0.3 && Math.abs(r.dot(w.dir)) < 0.5 && r.y < MURO_FUEGO.alto; }) ||
       proyectiles.some(p => p.position.distanceTo(o.m.position) < 0.5 + p.scale.x);
     const cabeza = camara.position.clone(); cabeza.y -= 0.35;
     const pega = esquivando <= 0 && o.m.position.distanceTo(cabeza) < 0.65; // esquivando, pasa de largo
@@ -3617,6 +5294,458 @@ function pasoCombate(dt) {
     : 'Oleada ' + oleada + ' · ' + puntaje + ' puntos · enemigos: ' + enemigos.length + (fijado ? ' · fijado' : ' · F fija');
 }
 armarRuinas();
+// Escudo de agua (2026-12-01): con agua elegida, mano abierta en V (índice+mayor / anular+meñique).
+// Burbuja de agua alrededor tuyo mientras sostengas el gesto. Frena lo que viene de frente (±70°).
+// Desde tu cámara: la imagen se ve a través del agua (refracción que gira alrededor, más espesa hacia los
+// bordes, cáusticas y brillo del sol), y gotas que corren por la pared de la burbuja.
+// Cerca de agua (estanque o hielo de la pista) dura lo que quieras; lejos gasta el agua cargada. Va después de 50-ia (envuelve pasoCombate).
+{
+  const RADIO = 2.5, ANGULO = 70 * Math.PI / 180;
+  // Pasada de pantalla: estar dentro de la burbuja.
+  const burbuja = new ShaderPass({
+    uniforms: { tDiffuse: { value: null }, tiempo, k: { value: 0 }, golpe: { value: 0 }, aspecto: { value: 1 }, impacto: { value: new THREE.Vector2(0.5, 0.5) } },
+    vertexShader: 'varying vec2 u; void main(){ u = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
+    fragmentShader: `uniform sampler2D tDiffuse; uniform float tiempo, k, golpe, aspecto; uniform vec2 impacto; varying vec2 u;
+      float ruido(vec2 p){ return sin(p.x) * sin(p.y * 1.3 + sin(p.x * 0.7)) ; }
+      void main(){
+        vec2 p = u - 0.5; p.x *= aspecto;
+        float r = length(p), a = atan(p.y, p.x);
+        // La pared de la burbuja se forma desde los bordes hacia adentro al activarse.
+        float pared = smoothstep(0.95 - k * 0.55, 1.15 - k * 0.35, r + 0.04 * sin(a * 7.0 + tiempo * 2.0));
+        float espesor = 0.25 + 0.75 * pared;
+        // El agua gira alrededor tuyo y ondula: desplaza lo que ves.
+        float giro = a * 3.0 + tiempo * 1.6;
+        vec2 flujo = vec2(ruido(vec2(giro, r * 18.0 - tiempo * 3.0)), ruido(vec2(r * 14.0 + tiempo * 2.2, giro * 1.3)));
+        vec2 tang = vec2(-sin(a), cos(a));
+        vec2 desv = (flujo * (0.004 + 0.012 * pared) + tang * sin(r * 25.0 - tiempo * 4.0) * 0.004) * espesor * k;
+        // Golpe frenado: onda que sale del punto del impacto.
+        vec2 pi = (u - impacto) * vec2(aspecto, 1.0); float di = length(pi);
+        desv += normalize(pi + 1e-4) * sin(di * 45.0 - (1.0 - golpe) * 30.0) * 0.012 * golpe * smoothstep(0.6, 0.0, di);
+        vec2 dir = normalize(p + 1e-4) * 0.0022 * pared * k;
+        vec3 c = vec3(texture2D(tDiffuse, u + desv + dir).r, texture2D(tDiffuse, u + desv).g, texture2D(tDiffuse, u + desv - dir).b);
+        // Donde el agua es espesa, la imagen se ablanda (como ver a través de un vidrio mojado).
+        vec2 b = vec2(0.004, 0.003) * pared * k;
+        vec3 suave = (texture2D(tDiffuse, u + desv + b).rgb + texture2D(tDiffuse, u + desv - b).rgb + texture2D(tDiffuse, u + desv + vec2(b.x, -b.y)).rgb + texture2D(tDiffuse, u + desv - vec2(b.x, -b.y)).rgb) * 0.25;
+        c = mix(c, suave, pared * 0.7);
+        // Tinte de agua: más profundo donde la pared es más gruesa.
+        vec3 agua = c * vec3(0.62, 0.86, 1.02) + vec3(0.0, 0.05, 0.09);
+        c = mix(c, agua, k * 0.35 * pared);
+        // Cáusticas: redes de luz que se mueven.
+        vec2 q = p * 9.0 + vec2(tiempo * 0.4, -tiempo * 0.3);
+        float caus = pow(abs(sin(q.x + sin(q.y * 1.7 + tiempo)) * sin(q.y + sin(q.x * 1.3 - tiempo * 0.8))), 0.35);
+        caus = smoothstep(0.82, 1.0, caus);
+        c += vec3(0.55, 0.85, 1.0) * caus * k * (0.06 + 0.22 * pared);
+        // Hilos de agua corriendo por la pared y espuma en el borde de la burbuja.
+        float hilos = pow(0.5 + 0.5 * sin(a * 22.0 + sin(r * 6.0 - tiempo * 2.0) * 2.0 + tiempo * 1.5), 6.0) * pared * (0.5 + 0.5 * sin(r * 30.0 - tiempo * 6.0));
+        float borde = smoothstep(0.14, 0.0, abs(r - (1.02 - k * 0.42) - 0.03 * sin(a * 9.0 + tiempo * 3.0)));
+        // Brillo de la superficie arriba, como el sol pegando en la burbuja.
+        float brillo = pow(max(0.0, 1.0 - length((p - vec2(0.25, 0.32)) * vec2(1.0, 2.2)) * 2.5), 3.0);
+        c += vec3(0.85, 0.96, 1.0) * k * (hilos * 0.12 + borde * 0.16 + brillo * 0.22 + golpe * 0.15 * pared);
+        gl_FragColor = vec4(c, 1.0);
+      }`
+  });
+  burbuja.enabled = false;
+  // Esfera real de agua alrededor tuyo (centrada en el cuerpo, no en los ojos: así se ve la curva de la pared).
+  const matEsfera = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    uniforms: { tiempo, k: { value: 0 }, golpe: { value: 0 }, sol: { value: DIR_SOL }, punto: { value: V() } },
+    vertexShader: `
+      uniform float tiempo, golpe; uniform vec3 punto; varying vec3 vl, vm, vn;
+      void main(){
+        vec3 p = position; vl = normalize(position);
+        // Pared viva: ondas que giran alrededor y una onda extra donde pegó un golpe.
+        float az = atan(vl.z, vl.x), el = asin(vl.y);
+        float onda = sin(az * 5.0 + el * 3.0 - tiempo * 3.0) * 0.06 + sin(el * 9.0 + tiempo * 4.0 + az * 2.0) * 0.04;
+        onda += sin(distance(vl, punto) * 20.0 - (1.0 - golpe) * 25.0) * 0.12 * golpe * smoothstep(0.9, 0.0, distance(vl, punto));
+        p += normal * onda;
+        vec4 w = modelMatrix * vec4(p, 1.0); vm = w.xyz; vn = normalize(mat3(modelMatrix) * normal);
+        gl_Position = projectionMatrix * viewMatrix * w;
+      }`,
+    fragmentShader: `
+      uniform float tiempo, k, golpe; uniform vec3 sol; varying vec3 vl, vm, vn;
+      void main(){
+        vec3 n = normalize(vn), v = normalize(cameraPosition - vm);
+        if (dot(n, v) < 0.0) n = -n;
+        float az = atan(vl.z, vl.x), el = asin(vl.y);
+        // Corrientes de agua que dan vueltas a la burbuja, con remolinos.
+        float s1 = sin(az * 6.0 + el * 4.0 - tiempo * 3.2 + sin(el * 8.0 + tiempo) * 1.5);
+        float s2 = sin(az * 11.0 - el * 7.0 - tiempo * 4.5 + sin(az * 3.0 - tiempo) * 2.0);
+        float agua = smoothstep(-0.2, 1.0, s1 * 0.6 + s2 * 0.4);
+        float espuma = pow(max(0.0, s1 * s2), 6.0);
+        float fres = pow(1.0 - abs(dot(n, v)), 2.0);
+        vec3 r = reflect(-v, n);
+        float brillo = pow(max(dot(r, sol), 0.0), 60.0) * 2.0 + pow(max(dot(r, sol), 0.0), 8.0) * 0.25;
+        // Película de burbuja: un arco iris muy suave en el borde.
+        vec3 iris = 0.5 + 0.5 * cos(6.2832 * (fres * 1.3 + el * 0.3 + vec3(0.0, 0.33, 0.67)));
+        vec3 c = mix(vec3(0.05, 0.38, 0.58), vec3(0.55, 0.88, 1.0), agua * 0.6 + fres * 0.4);
+        c += iris * fres * 0.18 + vec3(1.0, 0.97, 0.9) * brillo + vec3(0.9, 0.97, 1.0) * espuma * 0.35;
+        c += vec3(0.7, 0.92, 1.0) * golpe * 0.4;
+        float a = k * clamp(0.2 + agua * 0.32 + fres * 0.4 + espuma * 0.3 + brillo + golpe * 0.3, 0.0, 0.92);
+        gl_FragColor = vec4(c, a);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`
+  });
+  const esfera = new THREE.Mesh(new THREE.SphereGeometry(RADIO, 64, 40), matEsfera);
+  esfera.visible = false; esfera.frustumCulled = false; esfera.renderOrder = 6; escena.add(esfera);
+  compositor.addPass(burbuja);
+
+  let k = 0, golpeT = 0, sinAguaAviso = 0;
+  const activo = () => k > 0.5;
+  const tieneAgua = () => agua > 0 || cercaDelAgua();
+
+  const danioBase = danioJugador;
+  danioJugador = function (n, desde) {
+    if (activo() && desde && !caido) {
+      const a = desde.clone().sub(camara.position); a.y = 0;
+      const f = V(0, 0, -1).applyQuaternion(camara.quaternion); f.y = 0;
+      if (a.lengthSq() > 1e-4 && f.lengthSq() > 1e-4 && a.angleTo(f) < ANGULO) {
+        // Frenado: el agua salpica donde pegó y la burbuja hace una onda desde ahí.
+        const p = camara.position.clone().addScaledVector(a.normalize(), RADIO); p.y = camara.position.y - 0.2;
+        emitir(30, p, { color: 0xdff6ff, tam: 0.09, vel: 4, g: 9, vida: 0.6, alfa: 0.9, radio: 0.3 });
+        emitir(10, p, { color: 0x7fd0ff, tam: 0.3, vel: 0.8, vida: 0.4, alfa: 0.4, crece: 1.2 });
+        matEsfera.uniforms.punto.value.copy(p).sub(esfera.position).normalize();
+        const s = p.clone().project(camara);
+        burbuja.uniforms.impacto.value.set(Math.min(1, Math.max(0, s.x * 0.5 + 0.5)), Math.min(1, Math.max(0, s.y * 0.5 + 0.5)));
+        son('impactoAgua', p, 0.9); golpeT = 1; sacudida = Math.max(sacudida, 0.05);
+        return;
+      }
+    }
+    return danioBase(n, desde);
+  };
+
+  const pasoBase = pasoCombate;
+  pasoCombate = function (dt) {
+    pasoBase(dt);
+    const quiere = elemento === 'agua' && gesto === 'escudo' && !caido;
+    const puede = quiere && tieneAgua();
+    // Cerca de una fuente (estanque o hielo) es infinito; lejos gasta el agua que tenés en la mano (carga llena = 6 s).
+    if (puede && k > 0.5 && !cercaDelAgua()) agua = Math.max(0, agua - dt * CARGA_MAX / 6);
+    if (quiere && !puede && (sinAguaAviso -= dt) <= 0) { cartel('El escudo necesita agua: acercate al agua'); sinAguaAviso = 3; }
+    const antes = k;
+    k += ((puede ? 1 : 0) - k) * Math.min(1, dt * (puede ? 7 : 5));
+    if (k < 0.01) k = 0;
+    if (antes < 0.5 && k >= 0.5) son('torrente', null, 0.6);
+    golpeT = Math.max(0, golpeT - dt * 1.6);
+    burbuja.enabled = k > 0;
+    burbuja.uniforms.k.value = k; burbuja.uniforms.golpe.value = golpeT; burbuja.uniforms.aspecto.value = innerWidth / innerHeight;
+    esfera.visible = k > 0;
+    matEsfera.uniforms.k.value = k; matEsfera.uniforms.golpe.value = golpeT;
+    if (!k) return;
+    // Crece desde el cuerpo al activarse.
+    esfera.position.set(camara.position.x, camara.position.y - 0.8, camara.position.z);
+    esfera.scale.setScalar(0.35 + 0.65 * k);
+    // Gotas que corren alrededor por la pared de la burbuja (en 3D, se ven pasar al costado).
+    const c = camara.position;
+    for (let i = 0; i < 3; i++) if (Math.random() < dt * 40 * k) {
+      const az = Math.random() * Math.PI * 2, el = (Math.random() - 0.35) * 1.3;
+      const n = V(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el));
+      const tang = V(-Math.sin(az), 0, Math.cos(az)).multiplyScalar(3.5).add(V(0, -1.2, 0));
+      emitir(1, esfera.position.clone().addScaledVector(n, RADIO * k), { color: i ? 0xcff2ff : 0x8fdcff, tam: 0.05 + Math.random() * 0.05, vel: 0.1, vida: 0.45, alfa: 0.75, radio: 0.02, dir: tang });
+    }
+    if (Math.random() < dt * 20 * k) {
+      const az = Math.random() * Math.PI * 2;
+      emitir(1, V(c.x + Math.cos(az) * RADIO, 0.08, c.z + Math.sin(az) * RADIO), { color: 0xe8fbff, tam: 0.08, vel: 0.8, sube: 1, g: 6, vida: 0.4, alfa: 0.7 });
+    }
+  };
+
+  // Duelo (combate/66-duelo-mas.js): si el escudo está activo (para avisarle al rival) y la burbuja del rival:
+  // misma esfera y mismo material, con su propio k (la pasada de pantalla es solo para quien lo tiene).
+  window.escudoActivo = () => k > 0.5;
+  window.crearEscudoAjeno = () => {
+    const mat = matEsfera.clone(); mat.uniforms.tiempo = tiempo; mat.uniforms.sol = matEsfera.uniforms.sol;
+    const m = new THREE.Mesh(esfera.geometry, mat);
+    m.visible = false; m.frustumCulled = false; m.renderOrder = 6; escena.add(m);
+    return m;
+  };
+}
+// Pulpo de agua (2026-12-02, elegido por Tomi para la V con agua; reemplaza a la garra).
+// Mientras sostengas la V con agua salen 8 brazos de agua (Tomi 02/12: se ven desde la mitad, sin base; 2 bien
+// visibles adelante, a los costados de la mira). Con 2+ enemigos cerca, un brazo de adelante agarra al de costado y
+// lo tiene arriba (AGARRE s) mientras le pegás al de enfrente. Los demás brazos
+// golpean solos al que se acerque (5,5 m). Cada golpe empuja y aturde un toque: es para cuando te
+// rodean, y el combo sale con agua (aturdido → cuchillas o torrente). Cerca de una fuente es gratis;
+// lejos gasta la carga (llena = 9 s). Los brazos se dibujan en el mundo (tubos que se actualizan en
+// el lugar, sin geometría nueva por cuadro). Va después de 50-ia (envuelve pasoCombate).
+{
+  const ALCANCE = 5.5, DANIO = 7, SEG = 24, RAD = 10, DURA_CARGA = 9;
+  const SEG_ARO = 28;
+  // Golpe (s): carga atrás, pega, queda, termina (10% más lento que el primero: pegaba a 0,12 y terminaba a 0,35).
+  const G_CARGA = 0.08, G_PEGA = 0.17, G_QUEDA = 0.21, G_FIN = 0.385;
+  const AGARRE = 3, ESPERA_AGARRE = 4;
+  // 8 brazos: 2 adelante (a los costados de la mira, separados ±34°), 2 en diagonal, 4 a los lados y atrás.
+  const ANGULOS = [-34, 34, -70, 70, -105, 105, -148, 148].map(a => a * Math.PI / 180);
+  const LEJOS = [1.9, 1.9, 1.7, 1.7, 1.6, 1.6, 1.6, 1.6];
+  const ARRIBA = V(0, 1, 0);
+  let sostener = 0, avisoT = 0;
+  // Estado de un pulpo: el propio (P) y, en el duelo, el del rival (pulpoAjeno). pausa: enemigo -> tiempo hasta que otro brazo le pueda pegar.
+
+  function tubo(seg = SEG) {
+    const g = new THREE.BufferGeometry();
+    const pos = new Float32Array((seg + 1) * RAD * 3);
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(pos.length), 3));
+    const idx = [];
+    for (let i = 0; i < seg; i++) for (let j = 0; j < RAD; j++) {
+      const a = i * RAD + j, b = i * RAD + (j + 1) % RAD, c = a + RAD, d = b + RAD;
+      idx.push(a, c, b, b, c, d);
+    }
+    g.setIndex(idx);
+    const m = new THREE.Mesh(g, matAgua); m.frustumCulled = false; m.visible = false;
+    escena.add(m);
+    return m;
+  }
+
+  const crearBrazos = () => ANGULOS.map((ang, i) => ({
+    ang, adelante: i < 2, lejos: LEJOS[i], malla: tubo(), fase: Math.random() * 6, golpe: null, espera: 0,
+    curva: new THREE.CatmullRomCurve3([V(), V(), V(), V(), V()]),
+    punta: V(), base: V(),
+  }));
+  const nuevoPulpo = (puedeAgarrar = false) => ({ k: 0, t: 0, pausa: new Map(), brazos: crearBrazos(), puedeAgarrar, agarre: null, agarreEspera: 0 });
+  const P = nuevoPulpo(true);
+
+  const ptos = Array.from({ length: Math.max(SEG, SEG_ARO) + 1 }, () => V()), radios = new Float32Array(Math.max(SEG, SEG_ARO) + 1);
+  const tg = V(), nn = V(), bn = V();
+  // Viste los puntos ptos[0..n] con un tubo de radios[i]. El marco se arrastra punto a punto (sin saltos:
+  // antes se daba vuelta cuando el brazo quedaba vertical y dejaba una marca a mitad del brazo).
+  function vestir(malla, n, cerrado) {
+    const pos = malla.geometry.attributes.position.array, nor = malla.geometry.attributes.normal.array;
+    for (let i = 0; i <= n; i++) {
+      const sig = cerrado ? ptos[(i + 1) % n] : ptos[Math.min(n, i + 1)], ant = cerrado ? ptos[(i + n - 1) % n] : ptos[Math.max(0, i - 1)];
+      tg.subVectors(sig, ant).normalize();
+      if (cerrado) nn.copy(ARRIBA);                 // el anillo es casi horizontal: arriba siempre sirve
+      else if (i === 0) nn.set(tg.z, 0, -tg.x).lengthSq() < 1e-4 ? nn.set(1, 0, 0) : nn.normalize();
+      nn.addScaledVector(tg, -nn.dot(tg)).normalize();
+      bn.crossVectors(tg, nn);
+      const r = radios[i];
+      for (let j = 0; j < RAD; j++) {
+        const a = j / RAD * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a), o = (i * RAD + j) * 3;
+        const nx = nn.x * ca + bn.x * sa, ny = nn.y * ca + bn.y * sa, nz = nn.z * ca + bn.z * sa;
+        pos[o] = ptos[i].x + nx * r; pos[o + 1] = ptos[i].y + ny * r; pos[o + 2] = ptos[i].z + nz * r;
+        nor[o] = nx; nor[o + 1] = ny; nor[o + 2] = nz;
+      }
+    }
+    malla.geometry.attributes.position.needsUpdate = true;
+    malla.geometry.attributes.normal.needsUpdate = true;
+  }
+
+  function dibujar(b, grosor, t) {
+    for (let i = 0; i <= SEG; i++) {
+      b.curva.getPoint(i / SEG, ptos[i]);
+      const s = i / SEG;
+      // Base gorda que nace del cuerpo de agua (fuerza), se afina parejo hasta la punta; un pulso sube por el brazo.
+      // Base que se ensancha suave al tocar el remolino (al cuadrado: sin quiebre), cuerpo parejo, punta fina.
+      const pie = Math.max(0, 1 - s * 5);
+      radios[i] = grosor * (0.014 + 0.28 * Math.pow(1 - s, 1.5) + 0.12 * pie * pie) * (1 + 0.1 * Math.sin(s * 12 - t * 8 + b.fase));
+    }
+    vestir(b.malla, SEG, false);
+  }
+
+
+  // El brazo libre que mejor mira hacia el enemigo.
+  function brazoPara(brazos, dirE, frente, der, ocupado) {
+    let mejor = null, max = -2;
+    for (const b of brazos) {
+      if (b.golpe || b.espera > 0 || b === ocupado) continue;
+      const d = Math.cos(b.ang) * frente.dot(dirE) + Math.sin(b.ang) * der.dot(dirE);
+      if (d > max) { max = d; mejor = b; }
+    }
+    return mejor;
+  }
+
+  function pasoPulpo(dt) {
+    P.t += dt;
+    const tiene = agua > 0 || cercaDelAgua();
+    const quiere = elemento === 'agua' && gesto === 'muro' && !caido;
+    sostener = quiere ? sostener + dt : 0;
+    const activo = sostener > 0.15 && tiene;
+    if (quiere && !tiene && (avisoT -= dt) <= 0) { cartel('El pulpo necesita agua: acercate al agua'); avisoT = 3; }
+    const antes = P.k;
+    P.k = activo ? Math.min(1, P.k + dt / 0.3) : Math.max(0, P.k - dt / 0.25);
+    if (activo && !cercaDelAgua()) agua = Math.max(0, agua - dt * CARGA_MAX / DURA_CARGA);
+    const c = camara.position, pies = V(c.x, c.y - 1.55, c.z);
+    if (antes === 0 && P.k > 0) { son('lanzaAgua'); emitir(30, pies.clone().setY(pies.y + 0.2), { ...GOTA, vel: 3.5, sube: 4, radio: 1.2 }); }
+    animar(P, dt, c, camara.quaternion, enemigos, (e, meta, c, adelante) => {
+      herir(e, DANIO, { empuje: c, fuerza: 3.5, aturdir: 0.5, sube: 0.6 });
+      // Latigazo: salpicón grande + gotas que salen para atrás, y un temblor si fue uno de los de adelante.
+      emitir(26, meta, { ...GOTA, vel: 4.5, sube: 2.5, radio: 0.4 * e.T.esc });
+      emitir(8, meta, { ...GOTA, vel: 1.5, sube: 4, radio: 0.2 });
+      if (adelante) sacudida = Math.max(sacudida, 0.05);
+      son('torrente', meta, 0.45);
+    }, e => {
+      herir(e, 8, { aturdir: 1.2 });
+      emitir(24, pecho(e), { ...GOTA, vel: 3.5, sube: 1, radio: 0.5 });
+      son('torrente', pecho(e), 0.5);
+    });
+  }
+
+  // Mueve y dibuja un pulpo (E.k ya está puesto). c / q: posición y giro de la cámara de quien lo tiene;
+  // blancos: a quién le pegan; alGolpear(e, meta, c): qué pasa cuando un brazo pega (el propio hiere; el del rival solo salpica).
+  function animar(E, dt, c, q, blancos, alGolpear, alSoltar) {
+    const { k, t, pausa, brazos } = E, pies = V(c.x, c.y - 1.55, c.z);
+    if (k === 0) { soltar(E, null); for (const b of brazos) { b.malla.visible = false; b.golpe = null; } return; }
+    const frente = V(0, 0, -1).applyQuaternion(q).setY(0).normalize();
+    const der = V(-frente.z, 0, frente.x);
+    for (const [e, p] of pausa) { if (p - dt <= 0) pausa.delete(e); else pausa.set(e, p - dt); }
+    const haciaE = e => V(e.g.position.x - c.x, 0, e.g.position.z - c.z).normalize();
+
+    // Agarre: con 2 o más cerca, un brazo de adelante levanta al que está más al costado y lo deja arriba
+    // (visible, arriba a un lado) mientras le pegás al de enfrente.
+    E.agarreEspera -= dt;
+    if (E.puedeAgarrar && k > 0.8 && !E.agarre && E.agarreEspera <= 0) {
+      const cerca = blancos.filter(e => e.vida > 0 && !e.jefe && plano(e.g.position, c) < ALCANCE + 1 + 0.5 * e.T.esc);
+      if (cerca.length >= 2) {
+        let elegido = null, min = 2;
+        for (const e of cerca) { const d = haciaE(e).dot(frente); if (d < min) { min = d; elegido = e; } }
+        const lado = der.dot(haciaE(elegido)) < 0 ? -1 : 1;
+        const b = brazos[lado < 0 ? 0 : 1];
+        b.golpe = null;
+        E.agarre = { e: elegido, b, lado, t: 0, desde: elegido.g.position.clone(), pegado: false };
+      }
+    }
+
+    // Golpes: un brazo libre por enemigo (el que está agarrado no cuenta).
+    if (k > 0.8) for (const e of blancos) {
+      if (e.vida <= 0 || pausa.has(e) || (E.agarre && E.agarre.e === e) || plano(e.g.position, c) > ALCANCE + 0.5 * e.T.esc) continue;
+      const b = brazoPara(brazos, haciaE(e), frente, der, E.agarre && E.agarre.b);
+      if (!b) break;
+      b.golpe = { e, t: 0, pego: false, desde: null };
+      pausa.set(e, 0.33);
+    }
+
+    for (const b of brazos) {
+      b.espera -= dt;
+      const dir = frente.clone().multiplyScalar(Math.cos(b.ang)).addScaledVector(der, Math.sin(b.ang));
+      const lado = V(-dir.z, 0, dir.x);
+      // "Afuera": los de adelante se abren hacia el costado para dejar libre la mira.
+      const afuera = der.clone().multiplyScalar(Math.sign(Math.sin(b.ang)));
+      const ola = Math.sin(t * 2.3 + b.fase), ola2 = Math.sin(t * 1.7 + b.fase * 1.3);
+      // La base queda bajo el borde de la pantalla: los brazos se ven desde la mitad, sin la unión con el piso.
+      b.base.copy(pies).addScaledVector(dir, b.lejos * (0.6 + 0.4 * k)).addScaledVector(ARRIBA, -0.3);
+      // En reposo (como Katara en la referencia): sube, se abre hacia afuera, ondula y la punta se enrosca hacia adentro.
+      const alto = 2.6 + 0.25 * ola2;
+      const reposo = b.base.clone().addScaledVector(dir, 0.5 + 0.2 * ola).addScaledVector(afuera, (b.adelante ? 0.75 : 0.4) + 0.15 * ola2).addScaledVector(ARRIBA, alto * k);
+      let ext = 0, meta = null, enrosca = 1;
+      const A = E.agarre;
+      if (A && A.b === b) {
+        const e = A.e;
+        A.t += dt;
+        if (e.vida <= 0 || !blancos.includes(e) || A.t >= AGARRE) soltar(E, alSoltar);
+        else {
+          // 1) el brazo va a buscarlo, 2) lo sube a un costado, adelante, 3) lo tiene ahí retorciéndose.
+          const arriba = pies.clone().addScaledVector(frente, 4.2).addScaledVector(der, 2.3 * A.lado).addScaledVector(ARRIBA, 2.2);
+          const sube = A.t < 0.3 ? 0 : Math.min(1, (A.t - 0.3) / 0.5), s2 = sube * sube * (3 - 2 * sube);
+          const p = e.g.position;
+          p.lerpVectors(A.desde, arriba, s2);
+          p.x += 0.08 * Math.sin(A.t * 13); p.y += 0.06 * Math.sin(A.t * 9);
+          e.vy = 0; e.empuje.set(0, 0, 0); e.aturdido = Math.max(e.aturdido, 0.3);
+          if (A.t > 0.3) { e.vida -= 3 * dt; if (!A.pegado) { A.pegado = true; son('lanzaAgua', pecho(e), 0.5); emitir(18, pecho(e), { ...GOTA, vel: 3, sube: 2, radio: 0.4 }); } }
+          if (Math.random() < dt * 10) emitir(1, pecho(e), { ...GOTA, vel: 0.6, radio: 0.4 * e.T.esc });
+          meta = pecho(e); ext = A.t < 0.3 ? 1 - Math.pow(1 - A.t / 0.3, 3) : 1; enrosca = 0;
+        }
+      } else if (b.golpe) {
+        const g = b.golpe, e = g.e;
+        g.t += dt;
+        if (e.vida <= 0 || !blancos.includes(e)) { b.golpe = null; b.espera = 0.2; }
+        else {
+          meta = pecho(e);
+          // Golpe (10% más lento que antes): se carga hacia atrás y arriba, latigazo, un instante pegado y vuelve.
+          if (g.t < G_CARGA) {
+            const cc = Math.sin(g.t / G_CARGA * Math.PI / 2);
+            reposo.addScaledVector(haciaE(e), -0.45 * cc).addScaledVector(ARRIBA, 0.6 * cc).addScaledVector(afuera, 0.25 * cc);
+          } else ext = g.t < G_PEGA ? 1 - Math.pow(1 - (g.t - G_CARGA) / (G_PEGA - G_CARGA), 3) : g.t < G_QUEDA ? 1 : Math.max(0, 1 - (g.t - G_QUEDA) / (G_FIN - G_QUEDA));
+          if (!g.pego && g.t >= G_PEGA) { g.pego = true; alGolpear(e, meta, c, b.adelante); }
+          if (g.t >= G_FIN) { b.golpe = null; b.espera = 0.5; }
+        }
+      }
+      b.punta.copy(reposo); if (meta) b.punta.lerp(meta, ext);
+      const suelto = (1 - ext) * enrosca;
+      const [p0, p1, p2, p3, p4] = b.curva.points;
+      p0.copy(b.base);
+      p1.copy(b.base).addScaledVector(ARRIBA, 0.55 * k).addScaledVector(dir, 0.1);
+      // Curva en S: el cuerpo se arquea hacia afuera y la punta vuelve hacia adentro, como un tentáculo (al golpear se estira).
+      p2.copy(b.base).lerp(b.punta, 0.5).addScaledVector(afuera, 0.35 * suelto).addScaledVector(lado, 0.15 * ola).addScaledVector(ARRIBA, 0.2 * k * suelto + (enrosca ? 0 : 0.5));
+      p3.copy(b.base).lerp(b.punta, 0.82).addScaledVector(afuera, 0.15 * suelto).addScaledVector(ARRIBA, 0.25 * k * suelto + (enrosca ? 0 : 0.5));
+      p4.copy(b.punta).addScaledVector(afuera, -0.3 * suelto).addScaledVector(ARRIBA, -0.15 * suelto);
+      b.malla.visible = true;
+      dibujar(b, k, t);
+      if (Math.random() < dt * 6) emitir(1, b.punta, { ...GOTA, vel: 0.8, radio: 0.08 });
+    }
+  }
+
+  // Suelta al agarrado: cae desde arriba y queda aturdido (alSoltar = el daño del pulpo propio).
+  function soltar(E, alSoltar) {
+    const A = E.agarre; if (!A) return;
+    E.agarre = null; E.agarreEspera = ESPERA_AGARRE; A.b.espera = 0.4;
+    if (A.e.vida > 0) { A.e.vy = -4; if (alSoltar) alSoltar(A.e); }
+  }
+
+  // Duelo (combate/66-duelo-mas.js): el pulpo del rival; los golpes a vos llegan por la red, acá solo se ven.
+  window.pulpoAjeno = () => {
+    const E = nuevoPulpo(), yo = { vida: 1, g: { position: V() }, T: { esc: 1 } };
+    return {
+      paso(dt, activo, pos, quat) {
+        E.t += dt; E.k = activo ? Math.min(1, E.k + dt / 0.3) : Math.max(0, E.k - dt / 0.25);
+        yo.g.position.set(camara.position.x, camara.position.y - 1.7, camara.position.z);
+        animar(E, dt, pos, quat, [yo], (e, meta) => { emitir(16, meta, { ...GOTA, vel: 3.5, sube: 2, radio: 0.35 }); son('torrente', meta, 0.35); });
+      },
+      estado: E,
+      quitar() { for (const b of E.brazos) { escena.remove(b.malla); b.malla.geometry.dispose(); } }
+    };
+  };
+
+  window.pulpoActivo = () => P.k > 0;
+  const pasoBase = pasoCombate;
+  pasoCombate = function (dt) { pasoBase(dt); pasoPulpo(dt); };
+}
+// Agua sin cargar (2026-12-01, pedido de Tomi: "no me gusta que sea el único elemento que tenga que cargar").
+// Cerca del agua (estanque o hielo de la pista) la mano se llena sola y rápido: agua infinita, sin gesto.
+// Lejos, la mano se llena de una cantimplora (reserva) que se rellena sola cuando volvés a estar cerca del agua.
+// 90-bucle llama a cargarAgua(dt) en lugar del puño; devuelve si está juntando de la fuente (hilo, sonido, pista).
+const CANT_MAX = 6; // dos cargas llenas
+let cantimplora = CANT_MAX;
+{
+  const LLENA_CERCA = 2.6, LLENA_CANT = 1.6, RELLENA = 3; // por segundo
+  const hud = document.createElement('div');
+  hud.id = 'cantimplora';
+  hud.style.cssText = 'position:fixed;left:50%;bottom:86px;margin-left:-236px;width:46px;height:58px;display:none;pointer-events:none;filter:drop-shadow(0 0 3px #000)';
+  hud.innerHTML = '<div style="position:absolute;left:16px;top:0;width:14px;height:9px;border:2px solid #fff;border-radius:3px;background:#0008"></div>'
+    + '<div style="position:absolute;left:4px;top:9px;width:34px;height:41px;border:2px solid #fff;border-radius:12px 12px 16px 16px;background:#0008;overflow:hidden">'
+    + '<div id="cantNivel" style="position:absolute;left:0;right:0;bottom:0;height:100%;background:linear-gradient(#7fd6ff,#2b8fe0)"></div></div>'
+    + '<div id="cantTexto" style="position:absolute;left:0;right:0;top:20px;text-align:center;font:bold 15px sans-serif;color:#fff;text-shadow:0 0 3px #000"></div>';
+  document.body.appendChild(hud);
+  const nivel = hud.querySelector('#cantNivel'), texto = hud.querySelector('#cantTexto');
+  let antes = -1, cercaAntes = null;
+
+  function cargarAgua(dt) {
+    if (elemento !== 'agua') { hud.style.display = 'none'; antes = -1; return false; }
+    const cerca = cercaDelAgua();
+    let junta = false;
+    if (cerca) {
+      cantimplora = Math.min(CANT_MAX, cantimplora + RELLENA * dt);
+      if (!hielo && agua < CARGA_MAX) { agua = Math.min(CARGA_MAX, agua + LLENA_CERCA * dt); junta = true; }
+    } else if (!hielo && agua < CARGA_MAX && cantimplora > 0) {
+      const pasa = Math.min(cantimplora, CARGA_MAX - agua, LLENA_CANT * dt);
+      agua += pasa; cantimplora -= pasa;
+      if (Math.random() < dt * 12) emitir(1, manoEnMundo(), { ...GOTA, tam: 0.04, vel: 0.5, g: 6, vida: 0.4 });
+    }
+    hud.style.display = 'block';
+    const n = Math.round(cantimplora / CANT_MAX * 100);
+    if (n !== antes || cerca !== cercaAntes) {
+      nivel.style.height = n + '%';
+      texto.textContent = cerca ? '∞' : '';
+      hud.style.filter = cerca ? 'drop-shadow(0 0 6px #5fd0ff)' : n < 20 ? 'drop-shadow(0 0 5px #ff5a3a)' : 'drop-shadow(0 0 3px #000)';
+      antes = n; cercaAntes = cerca;
+    }
+    return junta;
+  }
+  window.cargarAgua = cargarAgua;
+}
+// Cerca del agua la mano está siempre llena: la bola se achica para no tapar un cuarto de la pantalla.
+{
+  const pasoBase = pasoCombate;
+  pasoCombate = function (dt) { pasoBase(dt); if (elemento === 'agua') enMano.scale.multiplyScalar(0.6); };
+}
 
 // --- Menú: modo y elemento. Escape lo abre y lo cierra; el juego queda en pausa ---
 const MODOS = { pelea: ['Pelea', 'Oleadas y jefe cada 5'], practica: ['Práctica', 'Sin oleadas, para probar poderes'], jefe: ['Jefe', 'Directo contra el jefe'], duelo: ['Duelo', 'Contra otra persona, con código'], coop: ['Cooperativo', 'Pronto'] };
@@ -3933,6 +6062,156 @@ addEventListener('keydown', e => {
   if (['Backspace', 'Enter', 'KeyB', 'KeyM'].includes(e.code)) { e.preventDefault(); e.stopImmediatePropagation(); }
 }, true);
 
+// --- Duelo online, segunda parte: poderes continuos que el rival también tiene que ver ---
+// Escultor de tierra, tajo (y los trozos que se agarran y se tiran), escudo de agua, pulpo y pista de hielo.
+// Van por mensajes propios (t: 'esc', 'tajo', 'trozo', 'trozoRompe', 'est', 'hielo'), no por replicar() de 65-duelo.js.
+// El daño sigue siendo de quien lo causa (herir sobre e.rival → 'golpe'); lo que llega de la red es solo para verlo.
+// Va después de 65-duelo.js: envuelve recibir, endurecer, tajoRayo, romperTrozo, iniciarRonda y salirDuelo por nombre.
+const mas = { env: 0, envTrozo: 0, envEst: 0, hielo: [], es: -1, pu: -1, idTrozo: 0, escudo: null, ke: 0, pulpo: null, estRival: { es: 0, pu: 0 } };
+const redondo1 = n => Math.round(n * 1000) / 1000;
+
+// --- Escultor: forma viva cada 0,1 s y forma final al soltar ---
+const datosEsc = s => ({ tipo: s.tipo, alto: redondo1(s.alto), base: redondo1(s.base), c: redondo(s.c), ancho: redondo1(s.ancho), fondo: redondo1(s.fondo), giro: redondo1(s.giro) });
+function formaEsc(d) { // misma cuenta que formaEscultura (57-escultor.js)
+  const s = { ...d, c: V().fromArray(d.c) };
+  s.ux = Math.cos(s.giro); s.uz = -Math.sin(s.giro); s.wx = Math.sin(s.giro); s.wz = Math.cos(s.giro);
+  return s;
+}
+function quitarViva() {
+  for (const s of esculturasVivas.splice(0)) if (s.malla) { escena.remove(s.malla); s.malla.geometry.dispose(); }
+}
+function escRival(m) {
+  if (!m.fin) { // viva: se rehace la malla solo si cambió algo (como pasoEscultor)
+    const s = formaEsc(m.s), v = esculturasVivas[0];
+    if (v && v.tipo === s.tipo && Math.abs(v.alto - s.alto) <= 0.03 && Math.abs(v.ancho - s.ancho) <= 0.05 && Math.abs(v.fondo - s.fondo) <= 0.05 && Math.abs(v.giro - s.giro) <= 0.01) { v.c.copy(s.c); return; }
+    quitarViva(); if (s.alto > 0.06) crearMallaEscultura(s);
+    esculturasVivas.push(s);
+    return;
+  }
+  quitarViva();
+  if (!m.ok) return;
+  const s = formaEsc(m.s); s.ajena = true;
+  crearMallaEscultura(s); fijarEscultura(s);
+}
+const endurecerBase = endurecer;
+endurecer = () => {
+  const s = escultor.s;
+  endurecerBase();
+  if (duelo.activo && s) enviar({ t: 'esc', fin: 1, ok: s.malla && s.alto >= 0.4 ? 1 : 0, s: datosEsc(s) });
+};
+
+// --- Tajo: se manda el rayo y la dirección en el mundo (no coordenadas de pantalla, que dependen de cada ventana) ---
+const tajoRayoBase = tajoRayo;
+tajoRayo = (origen, dir, derecha, pendiente, sentido, desde, poder, ajeno) => {
+  if (ajeno || !duelo.activo) return tajoRayoBase(origen, dir, derecha, pendiente, sentido, desde, poder, ajeno);
+  const antes = new Set(trozos);
+  const r = tajoRayoBase(origen, dir, derecha, pendiente, sentido, desde, poder, ajeno);
+  if (!r) return r;
+  const t = trozos.find(x => !antes.has(x)), id = t ? ++mas.idTrozo : 0;
+  if (t) { t.id = id; t.est = 'cae'; }
+  enviar({ t: 'tajo', o: redondo(origen), d: redondo(dir), der: redondo(derecha), pen: redondo1(pendiente), sen: sentido, desde: redondo(desde), poder: redondo1(poder), id });
+  return r;
+};
+function tajoRival(m) {
+  const antes = new Set(trozos), s0 = sacudida;
+  try { tajoRayo(V().fromArray(m.o), V().fromArray(m.d).normalize(), V().fromArray(m.der), m.pen, m.sen, V().fromArray(m.desde), m.poder, true); }
+  finally { sacudida = s0; }
+  const t = trozos.find(x => !antes.has(x));
+  if (t) { t.id = m.id; t.meta = t.malla.position.clone(); }
+}
+// Los trozos propios avisan cada cambio de estado (y su posición mientras los llevás en la mano); los ajenos solo obedecen.
+const romperTrozoBase = romperTrozo;
+romperTrozo = (t, fuerza) => {
+  if (duelo.activo && t.id && !t.ajeno && trozos.indexOf(t) >= 0) enviar({ t: 'trozoRompe', id: t.id, f: fuerza });
+  return romperTrozoBase(t, fuerza);
+};
+function trozoRival(m) {
+  const t = trozos.find(x => x.ajeno && x.id === m.id); if (!t) return;
+  if (m.t === 'trozoRompe') return romperTrozo(t, m.f);
+  t.malla.rotation.set(m.r[0], m.r[1], m.r[2]);
+  if (m.e === 'agarrado') { if (t.estado !== 'agarrado') { t.estado = 'agarrado'; t.meta = V(); } t.meta.fromArray(m.p); return; }
+  t.malla.position.fromArray(m.p); t.estado = m.e;
+  if (m.e === 'vuela') t.v = V().fromArray(m.v);
+  else if (m.e === 'cae') t.v = V();
+}
+function enviarTrozos(dt) {
+  mas.envTrozo -= dt;
+  for (const t of trozos) {
+    if (t.ajeno || !t.id) continue;
+    const cambio = t.est !== t.estado, sigue = t.estado === 'agarrado' && mas.envTrozo <= 0;
+    if (!cambio && !sigue) continue;
+    t.est = t.estado;
+    const m = t.malla, r = m.rotation;
+    enviar({ t: 'trozo', id: t.id, e: t.estado, p: redondo(m.position), r: [redondo1(r.x), redondo1(r.y), redondo1(r.z)], v: t.estado === 'vuela' ? redondo(t.v) : null });
+  }
+  if (mas.envTrozo <= 0) mas.envTrozo = 0.05;
+}
+
+// --- Pista de hielo: cada tramo nuevo se manda (en tandas de 0,1 s) y el rival lo suma a su pista ---
+window.alPonerTramo = s => { if (duelo.activo) mas.hielo.push([redondo(s.pos), redondo1(s.yaw), redondo1(s.roll), redondo1(s.ancho), redondo1(s.tono)]); };
+function hieloRival(m) {
+  for (const l of m.l) window.ponerTramoAjeno({ pos: V().fromArray(l[0]), yaw: l[1], roll: l[2], ancho: l[3], tono: l[4] });
+}
+
+// --- Escudo y pulpo: el rival avisa si los tiene activos y se dibujan en su posición con las mismas funciones ---
+function pasoRivalVisual(dt) {
+  const P = duelo.pose, e = duelo.rival, ok = !!(e && P && !P.caido);
+  if (ok && !mas.escudo && window.crearEscudoAjeno) mas.escudo = window.crearEscudoAjeno();
+  if (ok && !mas.pulpo && mas.estRival.pu && window.pulpoAjeno) mas.pulpo = window.pulpoAjeno();
+  if (mas.escudo) {
+    const k = mas.ke += (((ok && mas.estRival.es) ? 1 : 0) - mas.ke) * Math.min(1, dt * 7);
+    mas.ke = k < 0.01 ? 0 : k;
+    mas.escudo.visible = mas.ke > 0;
+    if (ok) mas.escudo.position.set(e.g.position.x, e.g.position.y + 0.9, e.g.position.z);
+    mas.escudo.scale.setScalar(0.35 + 0.65 * mas.ke); mas.escudo.material.uniforms.k.value = mas.ke;
+  }
+  if (mas.pulpo) mas.pulpo.paso(dt, ok && !!mas.estRival.pu, ok ? V(e.g.position.x, e.g.position.y + 1.7, e.g.position.z) : V(), ok ? new THREE.Quaternion().fromArray(P.q) : new THREE.Quaternion());
+}
+function limpiarRival() {
+  quitarViva();
+  mas.estRival.es = mas.estRival.pu = 0;
+  for (const t of trozos) if (t.ajeno && t.estado === 'agarrado') t.estado = 'cae';
+}
+function quitarVisuales() {
+  limpiarRival();
+  if (mas.escudo) { escena.remove(mas.escudo); mas.escudo.material.dispose(); mas.escudo = null; mas.ke = 0; }
+  if (mas.pulpo) { mas.pulpo.quitar(); mas.pulpo = null; }
+}
+const iniciarRondaBase = iniciarRonda, salirDueloBase = salirDuelo;
+iniciarRonda = n => { limpiarRival(); iniciarRondaBase(n); };
+salirDuelo = () => { quitarVisuales(); mas.es = mas.pu = -1; mas.hielo.length = 0; salirDueloBase(); };
+
+// --- Red ---
+const recibirBase = recibir;
+recibir = m => {
+  if (!m || !m.t) return;
+  if (m.t === 'esc') escRival(m);
+  else if (m.t === 'tajo') tajoRival(m);
+  else if (m.t === 'trozo' || m.t === 'trozoRompe') trozoRival(m);
+  else if (m.t === 'hielo') hieloRival(m);
+  else if (m.t === 'est') { mas.estRival.es = m.es; mas.estRival.pu = m.pu; }
+  else recibirBase(m);
+};
+const pasoCombateMasBase = pasoCombate;
+pasoCombate = dt => {
+  pasoCombateMasBase(dt);
+  if (!duelo.activo) return;
+  mas.env -= dt; mas.envEst -= dt;
+  if (mas.env <= 0) {
+    mas.env = 0.1;
+    if (escultor.activo && escultor.s) enviar({ t: 'esc', s: datosEsc(escultor.s) });
+    if (mas.hielo.length) { enviar({ t: 'hielo', l: mas.hielo }); mas.hielo = []; }
+  }
+  const es = window.escudoActivo && window.escudoActivo() ? 1 : 0, pu = window.pulpoActivo && window.pulpoActivo() ? 1 : 0;
+  if (es !== mas.es || pu !== mas.pu || mas.envEst <= 0) { mas.es = es; mas.pu = pu; mas.envEst = 1; enviar({ t: 'est', es, pu }); }
+  enviarTrozos(dt);
+  pasoRivalVisual(dt);
+};
+
+// Salto cargado de tierra (juego/58-agil.js): el otro ve el pilar y la onda al caer; a él no lo mueve.
+LANZAMIENTOS.saltoDeTierra = saltoDeTierra; saltoDeTierra = envolver('saltoDeTierra');
+LANZAMIENTOS.golpeDeTierra = golpeDeTierra; golpeDeTierra = envolver('golpeDeTierra');
+
 function paso(ahora) {
   const dt = Math.max(0, Math.min(0.05, (ahora - antes) / 1000)); antes = ahora;
   if (window.enMenu) { dibujar(0); requestAnimationFrame(paso); return; }
@@ -3943,13 +6222,18 @@ function paso(ahora) {
 
   let giro = (teclas.KeyQ ? 1 : 0) - (teclas.KeyE ? 1 : 0);
   // Gira solo si la mano se queda en el borde: un barrido o el círculo del rayo no mueven la cámara.
-  enBorde = puntos && (apunte.x < 0.15 || apunte.x > 0.85) ? enBorde + dt : 0;
+  enBorde = puntos && !guiaFuego && (apunte.x < 0.15 || apunte.x > 0.85) ? enBorde + dt : 0;
   if (enBorde > 0.25) giro += apunte.x < 0.5 ? (0.15 - apunte.x) / 0.15 : -(apunte.x - 0.85) / 0.15;
   if (!fijado) camara.rotation.y += giro * 1.8 * dt;
 
   const adelante = (teclas.KeyW ? 1 : 0) - (teclas.KeyS ? 1 : 0), lado = (teclas.KeyD ? 1 : 0) - (teclas.KeyA ? 1 : 0);
-  const rapidez = (teclas.ShiftLeft ? 11 : 6) * dt / (Math.hypot(adelante, lado) || 1);
   const s = Math.sin(camara.rotation.y), c = Math.cos(camara.rotation.y);
+  // Movimiento con inercia: acelera y frena suave en el piso; en el aire se corrige menos.
+  const largoDir = Math.hypot(adelante, lado) || 1, tope = (teclas.ShiftLeft ? AGIL.correr : AGIL.caminar) * (agil.cargaTierra > 0 ? 0.3 : 1);
+  const quiereX = (-s * adelante + c * lado) / largoDir * tope, quiereZ = (-c * adelante - s * lado) / largoDir * tope;
+  const agarre = 1 - Math.exp(-(agil.enPiso ? (adelante || lado ? AGIL.acelera : AGIL.frena) : AGIL.aire) * dt);
+  if (agil.lanzado && !agil.enPiso) { velPiso.x += quiereX * 0.5 * dt; velPiso.z += quiereZ * 0.5 * dt; } // lanzado por el pilar: el envión manda, solo corregís un poco
+  else { velPiso.x += (quiereX - velPiso.x) * agarre; velPiso.z += (quiereZ - velPiso.z) * agarre; }
   esquivando -= dt; esperaEsquive -= dt;
   if (pedirEsquive && esperaEsquive <= 0) {
     const largo = Math.hypot(adelante, lado);
@@ -3958,22 +6242,27 @@ function paso(ahora) {
   }
   pedirEsquive = false;
   const impulso = esquivando > ESQUIVE.dura - ESQUIVE.impulso;
-  const va = impulso ? dirEsquive.adelante * ESQUIVE.rapidez * dt : adelante * rapidez;
-  const vl = impulso ? dirEsquive.lado * ESQUIVE.rapidez * dt : lado * rapidez;
-  camara.position.x += -s * va + c * vl;
-  camara.position.z += -c * va - s * vl;
+  if (impulso) { // el esquive manda; al terminar seguís con parte de ese envión
+    const va = dirEsquive.adelante * ESQUIVE.rapidez, vl = dirEsquive.lado * ESQUIVE.rapidez;
+    velPiso.x = (-s * va + c * vl) * 0.55; velPiso.z = (-c * va - s * vl) * 0.55;
+    camara.position.x += (-s * va + c * vl) * dt; camara.position.z += (-c * va - s * vl) * dt;
+  } else { camara.position.x += velPiso.x * dt; camara.position.z += velPiso.z * dt; }
+  // Los golpes te corren (danioJugador carga el empujón) y se frena solo.
+  camara.position.addScaledVector(empujon, dt); empujon.multiplyScalar(Math.max(0, 1 - 5 * dt));
   // El campo de visión se abre un instante para que el impulso se sienta.
-  const fov = impulso ? 80 : 70;
+  const fov = (impulso ? 80 : 70 + Math.max(0, Math.hypot(velPiso.x, velPiso.z) - AGIL.caminar) * 0.8) + agil.fovAire;
   if (Math.abs(camara.fov - fov) > 0.05) { camara.fov += (fov - camara.fov) * Math.min(1, dt * 14); camara.updateProjectionMatrix(); }
-  if (teclas.Space && camara.position.y <= 1.7) velY = 6;
-  velY -= 16 * dt;
-  camara.position.y = Math.max(1.7, camara.position.y + velY * dt);
+  // Piso: lo esculpido y los peñascos se pisan (juego/57-escultor.js).
+  const piso = 1.7 + pisoTotal(camara.position.x, camara.position.z, camara.position.y - 1.7);
+  pasoAgil(dt, piso);
+  if (window.pasoPista) window.pasoPista(dt); // pista de hielo (combate/34)
   camara.updateMatrixWorld();
   const mano = manoEnMundo();
 
   // Agua: puño dentro del aro. Un hilo sube desde el estanque hasta la mano.
-  juntando = elemento === 'agua' && gesto === 'puño' && !hielo && cercaDelAgua();
-  if (juntando) agua = cargar(agua, dt, 0.8);
+  // En combate el agua se llena sola (combate/54-cantimplora.js); en cuatro-elementos sigue el puño.
+  if (window.cargarAgua) juntando = window.cargarAgua(dt);
+  else { juntando = elemento === 'agua' && gesto === 'puño' && !hielo && cercaDelAgua(); if (juntando) agua = cargar(agua, dt, 0.8); }
   if (lanzar) { lanzar = false; lanzarAgua(); }
   if (chorro) { escena.remove(chorro); chorro.geometry.dispose(); chorro = null; }
   const origen = V(fuente.x, 0.1, fuente.z);
@@ -4005,7 +6294,7 @@ function paso(ahora) {
   if (agua > 0 && !hielo && Math.random() < dt * 20) emitir(1, mano, { ...GOTA, tam: 0.03, vel: 0.2, g: 9, radio: 0.12 });
 
   // Roca: puño lejos del estanque. Se arranca del piso y sube hasta la mano.
-  if (elemento === 'tierra' && (gesto === 'puño' || (carga > 0 && (gesto === 'rayo' || gesto === 'muro'))) && (carga > 0 || disponible('roca'))) {
+  if (elemento === 'tierra' && !manoT.activa && !escultor.activo && !quiereTrozo() && (gesto === 'puño' || (carga > 0 && (gesto === 'rayo' || gesto === 'muro'))) && (carga > 0 || disponible('roca'))) {
     if (carga === 0) {
       son('arrancarRoca');
       pozo.copy(camara.localToWorld(V(0.7, 0, -3.2))); pozo.y = 0.05;
@@ -4017,8 +6306,8 @@ function paso(ahora) {
   }
   enfriarPuas -= dt;
   const acostada = palmaAcostada(tiempo.value * 1000);
-  if (elemento === 'tierra' && acostada && carga === 0 && !cargaLista && enfriarPuas <= 0 && disponible('puas')) { lanzarPuas(1.5); recargar('puas'); enfriarPuas = 0.8; }
-  if (elemento === 'agua' && acostada && agua === 0 && enfriarPuas <= 0 && disponible('ola') && cercaDelAgua()) { lanzarOla(); recargar('ola'); enfriarPuas = 0.8; }
+  if (elemento === 'tierra' && !manoT.activa && !escultor.activo && acostada && carga === 0 && !cargaLista && enfriarPuas <= 0 && disponible('puas')) { lanzarPuas(1.5); recargar('puas'); enfriarPuas = 0.8; }
+  // Ola de agua sacada (Tomi, 01/12: el gesto de palma acostada no va). lanzarOla queda guardada.
   pasoOlas(dt);
   pasoPuasMias(dt);
   if (cargaLista) { lanzarRocas(cargaLista, rocas); rocas = 1; cargaLista = 0; carga = 0; enfriarPuas = 0.8; recargar('roca'); }
@@ -4030,7 +6319,10 @@ function paso(ahora) {
     roca.scale.setScalar(0.1 + carga * 0.08); roca.rotation.y += dt * 2; roca.rotation.x += dt * 0.7;
     if (Math.random() < dt * 25) emitir(1, roca.position, { ...POLVO, tam: 0.07, crece: 0.15, vel: 0.2, g: 3, vida: 0.8, radio: 0.15 });
   }
-  gestosDeTierra(dt);
+  if (!manoT.activa && !escultor.activo) gestosDeTierra(dt);
+  pasoTierraCorte(dt);
+  pasoManoTierra(dt);
+  pasoEscultor(dt);
   guijarros.forEach((m, i) => {
     m.visible = roca.visible;
     const a = tiempo.value * (2.5 + i * 0.3) + i * 0.9, r = roca.scale.x * (1.6 + (i % 3) * 0.3);
@@ -4050,7 +6342,7 @@ function paso(ahora) {
       if (u.tipo === 'aire' && n % 2 === 0) emitir(1, q, { color: 0xffffff, tam: 0.09, vel: 0.8, vida: 0.35, alfa: 0.3, radio: p.scale.x });
       if (u.tipo === 'hielo') emitir(1, q, { color: 0xdff8ff, tam: 0.07, vel: 0.2, g: 1, vida: 0.4, radio: 0.1 });
     }
-    if (u.vida <= 0 || p.position.y < 0.2 || (esAjeno(p) ? tocaYo(p) : tocaEnemigo(p)) || muros.some(m => m.userData.enemigo && plano(m.position, p.position) < 1.3 && p.position.y < 2.4) || muros.some(m => plano(m.position, p.position) < 1 && p.position.y < 2.4 && !m.userData.v && u.vida < 3.7 && u.tipo !== 'fuego' && u.tipo !== 'aire') || bloques.some(b => b.position.distanceTo(p.position) < 0.7 + p.scale.x)) {
+    if (u.vida <= 0 || p.position.y < 0.2 || enPenasco(p.position, p.scale.x) || (esAjeno(p) ? tocaYo(p) : tocaEnemigo(p)) || muros.some(m => m.userData.enemigo && plano(m.position, p.position) < 1.3 && p.position.y < 2.4) || muros.some(m => plano(m.position, p.position) < 1 && p.position.y < 2.4 && !m.userData.v && u.vida < 3.7 && u.tipo !== 'fuego' && u.tipo !== 'aire') || bloques.some(b => b.position.distanceTo(p.position) < 0.7 + p.scale.x)) {
       if (u.tipo === 'fuego' || u.tipo === 'aire') impactoNuevo(p); else impacto(p); escena.remove(p); proyectiles.splice(i, 1);
     }
   }
@@ -4094,16 +6386,26 @@ function paso(ahora) {
     v.y -= 16 * dt; b.position.addScaledVector(v, dt); b.rotation.x += v.z * dt * 0.4; b.rotation.z -= v.x * dt * 0.4;
     if (b.position.y < 0.5) {
       if (v.y < -5) emitir(6, V(b.position.x, 0.1, b.position.z), { ...POLVO, vel: 1.8, radio: 0.5 });
-      b.position.y = 0.5; v.y *= -0.3; v.x *= 0.8; v.z *= 0.8; if (v.length() < 0.5) { b.userData.suelto = false; v.set(0, 0, 0); }
+      b.position.y = 0.5; v.y *= -0.3; v.x *= 0.8; v.z *= 0.8; if (v.length() < 0.5) { b.userData.suelto = false; v.set(0, 0, 0); b.userData.escombro = tiempo.value + al(1.2, 2.5); }
     }
   }
+  // Lo que cayó no queda tirado estorbando: se desarma en cascotes y desaparece (no bloquea mientras tanto).
+  for (let i = bloques.length - 1; i >= 0; i--) {
+    const b = bloques[i];
+    if (!b.userData.escombro || b.userData.suelto || tiempo.value < b.userData.escombro) continue;
+    soltarCascotes(7, V(b.position.x, 0.4, b.position.z), 2.5, 0.16);
+    emitir(12, V(b.position.x, 0.3, b.position.z), { ...POLVO, vel: 1.4, radio: 0.5 });
+    son('caer', b.position, 0.5);
+    escena.remove(b); bloques.splice(i, 1);
+  }
   {
-    const v = Math.max(agua, poder, carga), b = $('barraCarga');
+    const salto = agil.cargaTierra > 0 ? agil.cargaTierra * CARGA_MAX : 0; // salto cargado de tierra (58-agil.js)
+    const v = Math.max(agua, poder, carga, salto), b = $('barraCarga');
     b.style.display = v > 0 ? 'block' : 'none';
     if (v > 0) {
       $('barraLlena').style.width = v / CARGA_MAX * 100 + '%';
       $('barraLlena').style.background = v >= CARGA_MAX ? '#ffd23f' : '#4fc3ff';
-      $('barraTexto').textContent = v >= CARGA_MAX ? 'CARGA MÁXIMA' : 'Carga x' + Math.max(1, v).toFixed(1);
+      $('barraTexto').textContent = salto && salto >= v ? (salto >= CARGA_MAX ? 'SALTO MÁXIMO' : 'Salto de tierra') : v >= CARGA_MAX ? 'CARGA MÁXIMA' : 'Carga x' + Math.max(1, v).toFixed(1);
     }
   }
   pasoSonido(dt);
@@ -4113,14 +6415,16 @@ function paso(ahora) {
 
   const mira = $('mira');
   mira.style.left = apunte.x * 100 + '%'; mira.style.top = apunte.y * 100 + '%';
-  mira.style.borderColor = elemento === 'fuego' ? '#ff8a2a' : elemento === 'aire' ? '#e8fbff' : elemento === 'tierra' ? '#c98f5a' : juntando || agua ? '#3fb0ff' : gesto === 'muro' || carga ? '#c98f5a' : '#fff';
+  mira.style.color = elemento === 'fuego' ? '#ff8a2a' : elemento === 'aire' ? '#e8fbff' : elemento === 'tierra' ? '#c98f5a' : juntando || agua ? '#3fb0ff' : gesto === 'muro' || carga ? '#c98f5a' : '#fff';
   if (detector && video.srcObject) estado.textContent = hielo ? cuantasCuchillas() + ' cuchillas listas: abrí la mano'
     : juntando ? 'Juntando agua ' + Math.round(agua / CARGA_MAX * 100) + '%'
     : agua ? 'Agua en la mano: índice congela, palma lanza'
     : carga ? (rocas > 1 ? rocas + ' rocas ' : 'Roca ') + Math.round(carga / CARGA_MAX * 100) + '%: abrí la mano'
     : llamas ? 'Lanzallamas: cerrá la mano para cortar'
+    : guiaFuego ? 'Mové la mano al costado: el fuego te sigue'
     : rayoCargado ? 'Rayo cargado: abrí la palma para tirarlo'
     : poder ? (elemento === 'fuego' ? 'Fuego ' + Math.round(poder / CARGA_MAX * 100) + '%: pegá la piña' : 'Aire ' + Math.round(poder / CARGA_MAX * 100) + '%: abrí la mano')
+    : elemento === 'agua' && gesto === 'muro' ? 'Pulpo de agua: sostené la V'
     : elemento === 'aire' && gesto === 'muro' ? 'Salto de aire'
     : elemento === 'aire' && gesto === 'rayo' ? 'Tornado'
     : elemento === 'fuego' && gesto !== 'sin mano' ? 'Leo: ' + lectura4
@@ -4134,6 +6438,7 @@ function dibujar(dt) {
   const guardada = camara.position.clone();
   sacudida = Math.max(0, sacudida - dt * 0.8);
   camara.position.x += al(-1, 1) * sacudida * 0.35; camara.position.y += al(-1, 1) * sacudida * 0.35;
+  camara.position.add(agil.vista); // balanceo y aterrizaje (juego/58-agil.js)
   domo.position.copy(camara.position);
   puntosMat.uniforms.alto.value = render.domElement.height;
   compositor.render();
