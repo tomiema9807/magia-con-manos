@@ -50,7 +50,7 @@
   <div id="barraLlena" style="height:100%;width:0"></div>
   <div id="barraTexto" style="position:absolute;inset:0;text-align:center;font:bold 13px/22px sans-serif;color:#fff;text-shadow:0 0 4px #000"></div>
 </div>
-<div style="position:fixed;right:8px;bottom:6px;font:12px sans-serif;color:#fff;text-shadow:0 0 3px #000">versión 04/12 · 3 pinches gigantes al hombro, sierra fina que se forma frente a vos, arreglada la pantalla negra · fuego nuevo (puño y abrir · V de dos y dos) (O: exposición de la cámara) · sin cámara: clic traba el mouse (girar y apuntar), clic lanza, clic derecho fija; Z X C V cargan bien todos los poderes · tierra: la piedra gira con tu mano; cuernitos = espinas (palma las dispara); pulgar arriba = sierra que persigue (sin cámara: T y Y) · salto de tierra = catapulta: el pilar sale en diagonal, te tira al salir y queda plantado; al caer, cataclismo con grietas · tierra: Espacio sostenido carga un salto con pilar · salto 10% más alto y rápido, flota en la cumbre y cae con golpe · agarre del borde corregido · correr por la pared: saltá contra un peñasco con W y subís (hasta 6 m) · duelo: se ven escultor, cortes, escudo, pulpo y pista · escombros se desarman · enemigos trepan · saltar obstáculos (corré contra algo bajo: lo pasás o te subís) · pulpo de agua (V) · trepar bordes (saltá contra algo con W: ruinas, pilares) · movimiento fluido (inercia, salto corto/largo, salto tolerante, balanceo) · escultor de tierra (G sostenida: pilar, pared, rampa; se pisan) · agua sin cargar + cantimplora · hielo de la pista queda · mano de la tierra (guardada) · burbuja 3D · surf de hielo con cristales, sube con la mira · mira con contorno · cuchillas con sierra · escudo de agua (V) · sin ola · piedra grande pega más · arena con peñascos cortables · tierra corta riscos · rayo nuevo · muro de fuego guiado · fuego: muro con V y rayo con índice · duelo online · menú · soldado a distancia · sonidos grabados · brazos · teclas sin cámara · mundo nuevo · ruinas de los elementos</div>
+<div style="position:fixed;right:8px;bottom:6px;font:12px sans-serif;color:#fff;text-shadow:0 0 3px #000">versión 07/12 · muro de tierra con color y textura de piedra: sale al toque con la V, deja surco al arrastrarlo y al pegar se rompe y aturde 2 s · asomarte mucho gira la vista · asomarse con la cabeza (la cámara se corre si inclinás la cabeza; se apaga en el menú) · 3 pinches gigantes al hombro, sierra fina que se forma frente a vos, arreglada la pantalla negra · fuego nuevo (puño y abrir · V de dos y dos) (O: exposición de la cámara) · sin cámara: clic traba el mouse (girar y apuntar), clic lanza, clic derecho fija; Z X C V cargan bien todos los poderes · tierra: la piedra gira con tu mano; cuernitos = espinas (palma las dispara); pulgar arriba = sierra que persigue (sin cámara: T y Y) · salto de tierra = catapulta: el pilar sale en diagonal, te tira al salir y queda plantado; al caer, cataclismo con grietas · tierra: Espacio sostenido carga un salto con pilar · salto 10% más alto y rápido, flota en la cumbre y cae con golpe · agarre del borde corregido · correr por la pared: saltá contra un peñasco con W y subís (hasta 6 m) · duelo: se ven escultor, cortes, escudo, pulpo y pista · escombros se desarman · enemigos trepan · saltar obstáculos (corré contra algo bajo: lo pasás o te subís) · pulpo de agua (V) · trepar bordes (saltá contra algo con W: ruinas, pilares) · movimiento fluido (inercia, salto corto/largo, salto tolerante, balanceo) · escultor de tierra (G sostenida: pilar, pared, rampa; se pisan) · agua sin cargar + cantimplora · hielo de la pista queda · mano de la tierra (guardada) · burbuja 3D · surf de hielo con cristales, sube con la mira · mira con contorno · cuchillas con sierra · escudo de agua (V) · sin ola · piedra grande pega más · arena con peñascos cortables · tierra corta riscos · rayo nuevo · muro de fuego guiado · fuego: muro con V y rayo con índice · duelo online · menú · soldado a distancia · sonidos grabados · brazos · teclas sin cámara · mundo nuevo · ruinas de los elementos</div>
 <canvas id="cam" width="320" height="240"></canvas>
 <script>
   const estado = document.getElementById('estado');
@@ -66,7 +66,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { FilesetResolver, HandLandmarker } from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs';
+import { FilesetResolver, HandLandmarker, FaceDetector } from 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs';
 
 const $ = id => document.getElementById(id);
 const al = (a, b) => a + Math.random() * (b - a);
@@ -722,6 +722,7 @@ function pasoCuchillas(dt, mano) {
   }
 }
 // Con la roca cargada: índice suma otra, mayor suma la tercera; la palma tira todas.
+const MURO_FIRME = 0.12; // s de V sostenida para levantar el muro (antes 0,4: llegaba tarde para atajar)
 let rocas = 1, gestoTierra = '', desdeTierra = 0, gestoUsado = false;
 const rocasExtra = [1, 7].map((_, i) => { const m = piedra(PIEDRAS[i + 1]); m.visible = false; escena.add(m); m.userData = { t: 0, desde: V() }; return m; });
 function gestosDeTierra(dt) {
@@ -739,13 +740,13 @@ function gestosDeTierra(dt) {
       soltarCascotes(6, m.userData.desde, 3, 0.05); emitir(18, m.userData.desde, { ...POLVO, vel: 1.8, sube: 1.5, radio: 0.3 });
       marca(disco, m.userData.desde, 0x2b2015, 0.7, 0.3, 4);
     }
-    if (gesto === 'muro' && rocas === 1 && firme > 0.4 && disponible('muro')) { carga = 0; roca.visible = false; levantarMuro(); recargar('muro'); }
+    if (gesto === 'muro' && rocas === 1 && firme > MURO_FIRME && disponible('muro')) { carga = 0; roca.visible = false; levantarMuro(); recargar('muro'); }
     gestoUsado = true; // bajar los dedos después no levanta muros
   }
   if (carga === 0) {
     rocas = 1;
     if (elemento === 'tierra' && !gestoUsado) {
-      if (gesto === 'muro' && firme > 0.4 && disponible('muro')) { levantarMuro(); recargar('muro'); gestoUsado = true; }
+      if (gesto === 'muro' && firme > MURO_FIRME && disponible('muro')) { levantarMuro(); recargar('muro'); gestoUsado = true; }
       if (gesto === 'rayo' && firme > 0.35) { empujarMuro(); gestoUsado = true; }
     }
   }
@@ -829,15 +830,60 @@ const cercaDelAgua = () => {
   fuente = ESTANQUES.reduce((m, p) => d(p) < d(m) ? p : m);
   return d(fuente) < ALCANCE;
 };
+// Muro de tierra: una pared (4 x 2,6 x 0,6) con el color y la textura de las otras piedras.
+// La textura va en metros (no estirada a lo ancho) y el borde de arriba queda irregular.
 const geoMuro = new THREE.BoxGeometry(4, 2.6, 0.6, 24, 16, 4);
 {
-  const p = geoMuro.attributes.position, v = V();
+  const p = geoMuro.attributes.position, uv = geoMuro.attributes.uv, n = geoMuro.attributes.normal, v = V();
   for (let i = 0; i < p.count; i++) {
     v.fromBufferAttribute(p, i);
-    const a = 0.13 * ruido(v.x * 1.4, v.y * 1.4, v.z * 2), b = 0.09 * ruido(v.x * 3, v.y * 3 + 5, v.z * 3);
-    p.setXYZ(i, v.x + b, v.y + a + b, v.z * (1 + a * 3) + a);
+    // UV planas según la cara, a ~1,3 m por repetición, como las rocas sueltas
+    const nx = Math.abs(n.getX(i)), ny = Math.abs(n.getY(i));
+    uv.setXY(i, (nx > 0.5 ? v.z : v.x) / 1.3, (ny > 0.5 ? v.z : v.y) / 1.3);
+    const a = 0.1 * ruido(v.x * 1.4, v.y * 1.4, v.z * 2), b = 0.06 * ruido(v.x * 3, v.y * 3 + 5, v.z * 3);
+    const arriba = v.y > 1.2 ? 0.18 * ruido(v.x * 1.7, 9, v.z) : 0;
+    p.setXYZ(i, v.x + b, v.y + a + b + arriba, v.z * (1 + a * 2) + a * 0.5);
   }
   geoMuro.computeVertexNormals();
+}
+const armarMuro = () => piedra(geoMuro);
+// Lo rompe en pedazos (la pared desaparece y salen trozos de su tamaño); queda polvo y una marca.
+function romperMuro(m, empuje = V()) {
+  if (m.userData.roto) return;
+  m.updateMatrixWorld(); // no se saca de muros acá (el duelo filtra la lista); lo saca el bucle con vida 0
+  m.userData = { vida: 0, roto: true };
+  son('impactoRoca', m.position, 1.3); son('muroTierra', m.position, 0.8);
+  m.visible = false;
+  const lado = V(1, 0, 0).applyQuaternion(m.quaternion);
+  for (let k = 0; k < 10; k++) {
+    const r = piedra(PIEDRAS[k % 3]); r.scale.setScalar(al(0.22, 0.4));
+    r.position.copy(m.position).addScaledVector(lado, al(-1.8, 1.8)); r.position.y = Math.max(0.3, m.position.y + al(-1, 1));
+    escena.add(r);
+    r.userData = { v: empuje.clone().multiplyScalar(al(0.15, 0.4)).add(V().randomDirection().multiplyScalar(al(2, 6))), giro: V(al(-6, 6), al(-6, 6), al(-6, 6)), vida: al(2, 3.5) };
+    r.userData.v.y = Math.abs(r.userData.v.y) + al(2, 5);
+    cascotes.push(r);
+  }
+  const centro = V(m.position.x, Math.max(0.3, m.position.y), m.position.z);
+  emitir(40, centro, { ...POLVO, vel: 3, sube: 2.5, radio: 1.8 });
+  soltarCascotes(14, centro, 6, 0.12);
+  marca(disco, centro, 0x2b2015, 0.6, 1.6, 6);
+  sacudida = Math.max(sacudida, 0.25);
+}
+// Marca del arrastre: un surco del ancho del muro cada tanto (la llama el bucle mientras el muro corre).
+// Aturdido (te pegó el muro del rival en el duelo): sin moverte ni tirar poderes por un rato.
+let aturdidoYo = 0;
+function aturdirme(s) {
+  aturdidoYo = Math.max(aturdidoYo, s);
+  for (const k in enfriar) enfriar[k] = Math.max(enfriar[k], s);
+}
+const geoSurco = new THREE.PlaneGeometry(3.8, 0.55);
+function surcoDeMuro(m) {
+  const u = m.userData, aca = V(m.position.x, 0, m.position.z);
+  if (u.ultimoSurco && u.ultimoSurco.distanceTo(aca) < 0.45) return;
+  u.ultimoSurco = aca;
+  const lado = V(1, 0, 0).applyQuaternion(m.quaternion);
+  marca(geoSurco, aca, 0x2b2015, 0.55, 1, 9);
+  marcas[marcas.length - 1].rotation.z = Math.atan2(-lado.z, lado.x);
 }
 // Púas: con la roca cargada, bajar el puño de golpe. Corre una fila de picos por el piso.
 const geoPua = new THREE.ConeGeometry(0.3, 1.5, 6);
@@ -928,9 +974,9 @@ function pasoOlas(dt) {
 function levantarMuro() {
   son('muroTierra');
   const dir = direccion(); dir.y = 0; dir.normalize();
-  const m = piedra(geoMuro);
-  m.position.copy(camara.position).addScaledVector(dir, 4); m.position.y = -1.3;
-  m.lookAt(camara.position.x, -1.3, camara.position.z);
+  const m = armarMuro();
+  m.position.copy(camara.position).addScaledVector(dir, 3.2); m.position.y = -0.5;
+  m.lookAt(camara.position.x, -0.5, camara.position.z);
   m.userData = { vida: 8 }; escena.add(m); muros.push(m);
   const lado = V(1, 0, 0).applyQuaternion(m.quaternion);
   for (let i = -4; i <= 4; i++) {
@@ -2706,7 +2752,7 @@ function pasoRayo(r, dt) {
 function tirarRayo() {
   son('rayo');
   lanzarRayo.set(camara.position, direccion());
-  const golpe = lanzarRayo.intersectObjects([piso, ...bloques, ...muros, ...penascos.map(q => q.malla)], false)[0];
+  const golpe = lanzarRayo.intersectObjects([piso, ...bloques, ...muros.flatMap(m => m.children.length ? m.children : [m]), ...penascos.map(q => q.malla)], false)[0];
   let fin = golpe ? golpe.point.clone() : lanzarRayo.ray.at(40, V());
   // El rayo pega en el primer enemigo que cruce.
   const hasta = fin.distanceTo(camara.position);
@@ -3521,6 +3567,63 @@ function leerMano() {
 }
 
 
+// --- Asomarse con la cabeza: la cámara se corre un poco hacia donde inclinás la cabeza ---
+// Solo se ve: la posición del jugador, la mira y los poderes siguen saliendo del cuerpo.
+// Zona muerta + suavizado para que lanzar poderes no sacuda la imagen; el "centro" se toma al empezar
+// y se va acomodando despacio si cambiás de postura. Se apaga desde el menú (localStorage.caraCam).
+const CARA = { muerta: 0.025, lleno: 0.13, lado: 0.5, alto: 0.25, ladeo: 0.06, suave: 6, acomoda: 0.05,
+  giro: 0.32, giroDesde: 0.09, giroLleno: 0.2 }; // giro: radianes que gira la vista al asomarte mucho (más allá de giroDesde)
+const cara = { activa: true, detector: null, cargando: false, cuadro: -1, centro: null, x: 0, y: 0, vistaX: 0, vistaY: 0, giro: 0, vista: V() };
+try { cara.activa = localStorage.getItem('caraCam') !== 'no'; } catch {}
+window.cara = cara;
+async function iniciarCara() {
+  cara.cargando = true;
+  try {
+    const archivos = await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+    cara.detector = await FaceDetector.createFromOptions(archivos, {
+      baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite', delegate: 'GPU' },
+      runningMode: 'VIDEO', minDetectionConfidence: 0.5
+    });
+  } catch (e) { console.warn('detector de cara', e); cara.activa = false; }
+}
+function calibrarCara() { cara.centro = null; }
+window.calibrarCara = calibrarCara;
+function ponerCara(activa) {
+  cara.activa = activa; cara.centro = null;
+  try { localStorage.setItem('caraCam', activa ? 'si' : 'no'); } catch {}
+}
+// Lleva a -1..1 con zona muerta: los movimientos chicos no hacen nada.
+const conMuerta = d => { const a = Math.abs(d); return a < CARA.muerta ? 0 : Math.sign(d) * Math.min(1, (a - CARA.muerta) / (CARA.lleno - CARA.muerta)); };
+function leerCara(dt) {
+  let metaX = 0, metaY = 0, metaGiro = 0;
+  if (cara.activa && video.srcObject && video.readyState >= 2) {
+    if (!cara.detector && !cara.cargando) iniciarCara();
+    const cuadroV = video.requestVideoFrameCallback ? cuadroCam : video.currentTime;
+    if (cara.detector && cuadroV !== cara.cuadro) {
+      cara.cuadro = cuadroV;
+      const d = cara.detector.detectForVideo(video, performance.now()).detections[0];
+      const nariz = d?.keypoints?.[2];
+      if (nariz) {
+        // La imagen de la cámara no está en espejo: correrte a tu derecha baja la x.
+        cara.x = -nariz.x; cara.y = -nariz.y;
+        if (!cara.centro) cara.centro = { x: cara.x, y: cara.y };
+        ctx.fillStyle = '#ffd36b'; ctx.beginPath(); ctx.arc((1 - nariz.x) * 320, nariz.y * 240, 5, 0, 7); ctx.fill();
+      } else cara.x = null;
+    }
+    if (cara.centro && cara.x !== null) {
+      const k = Math.min(1, CARA.acomoda * dt);
+      cara.centro.x += (cara.x - cara.centro.x) * k; cara.centro.y += (cara.y - cara.centro.y) * k;
+      metaX = conMuerta(cara.x - cara.centro.x); metaY = conMuerta(cara.y - cara.centro.y);
+      // Asomarte de más: además de correrse, la vista gira hacia ese lado (mirar detrás de una cobertura).
+      const dx = cara.x - cara.centro.x, sobra = Math.min(1, Math.max(0, (Math.abs(dx) - CARA.giroDesde) / (CARA.giroLleno - CARA.giroDesde)));
+      metaGiro = Math.sign(dx) * sobra * sobra * (3 - 2 * sobra);
+    }
+  }
+  const s = Math.min(1, CARA.suave * dt);
+  cara.vistaX += (metaX - cara.vistaX) * s; cara.vistaY += (metaY - cara.vistaY) * s; cara.giro += (metaGiro - cara.giro) * s;
+  const yaw = camara.rotation.y;
+  cara.vista.set(Math.cos(yaw) * cara.vistaX * CARA.lado, cara.vistaY * CARA.alto, -Math.sin(yaw) * cara.vistaX * CARA.lado);
+}
 // --- Bucle ---
 let cuadro = 16, enBorde = 0;
 let antes = performance.now(), velY = 0, juntando = false, proximaGota = 0;
@@ -5094,7 +5197,7 @@ compositor.addPass(new ShaderPass({
 }
 function muroEnemigo(e) {
   const p = e.g.position, d = V(camara.position.x - p.x, 0, camara.position.z - p.z).normalize();
-  const m = piedra(geoMuro);
+  const m = armarMuro();
   m.position.set(p.x + d.x * 1.8, -1.3, p.z + d.z * 1.8); m.lookAt(camara.position.x, -1.3, camara.position.z);
   son('muroTierra', m.position, 1.3); m.userData = { vida: 3.5, enemigo: true }; escena.add(m); muros.push(m);
   emitir(40, V(m.position.x, 0.2, m.position.z), { ...POLVO, vel: 2, sube: 2.5, radio: 1.6 });
@@ -6199,10 +6302,12 @@ function dañoContinuo(dt) {
     const rel = e.g.position.clone().sub(w.centro);
     if (Math.abs(rel.dot(w.lado)) < w.ancho / 2 + 0.3 && Math.abs(rel.dot(w.dir)) < 0.9) herir(e, 18 * dt, { quema: 3 });
   }
-  for (const m of muros) if (m.userData.v) for (const e of enemigos) {
+  // Muro empujado: al primer enemigo que agarra lo aturde 2 s y se desarma en rocas.
+  for (const m of [...muros]) if (m.userData.v) for (const e of enemigos) {
     const l = m.worldToLocal(pecho(e));
     if (m.userData.golpeados.has(e) || Math.abs(l.x) > 2.4 || Math.abs(l.z) > 1 || l.y > 2) continue;
-    m.userData.golpeados.add(e); herir(e, 35, { aturdir: 1, sube: 4 }); e.empuje.addScaledVector(m.userData.v, 0.8 / e.T.peso);
+    m.userData.golpeados.add(e); herir(e, 35, { aturdir: 2, sube: 4 }); e.empuje.addScaledVector(m.userData.v, 0.5 / e.T.peso);
+    romperMuro(m, m.userData.v); break;
   }
   for (const t of tornados) for (const e of enemigos) if (plano(t.position, e.g.position) < 2) {
     herir(e, 12 * dt, { sube: 6 }); e.empuje.addScaledVector(t.position.clone().sub(e.g.position).setY(0), 5 * dt); e.aturdido = Math.max(e.aturdido, 0.2);
@@ -6895,6 +7000,7 @@ function armarMenu() {
     return '<button data-valor="' + v + '"' + (detalle === 'Pronto' ? ' disabled' : '') + '>' + nombre + (detalle ? '<small>' + detalle + '</small>' : '') + '</button>';
   }).join('') + '</div>';
   menu.innerHTML = '<h1>Magia con manos</h1><div>Modo</div>' + fila('modo', MODOS) + '<div>Elemento</div>' + fila('elemento', PERSONAJES) + '<div>Mapa</div>' + fila('mapa', MAPAS)
+    + '<button id="caraCam"></button>'
     + '<button id="jugar">Jugar</button>'
     + '<div id="sala" hidden><button id="crearSala">Crear sala</button><span>o</span><input id="codigoSala" maxlength="4" placeholder="CÓDIGO" autocomplete="off"><button id="unirse">Unirse</button></div>'
     + '<div id="estadoSala"></div>'
@@ -6905,6 +7011,7 @@ function armarMenu() {
     b.blur();
     if (b.id === 'jugar') empezar();
     else if (b.id === 'seguir') cerrarMenu();
+    else if (b.id === 'caraCam') { ponerCara(!cara.activa); marcarMenu(); }
     else if (b.id === 'crearSala') crearSala();
     else if (b.id === 'unirse') unirseSala(menu.querySelector('#codigoSala').value);
     else if (b.parentElement.dataset.clave === 'mapa') {
@@ -6918,6 +7025,7 @@ function armarMenu() {
 function marcarMenu() {
   for (const f of menu.querySelectorAll('.fila')) for (const b of f.children) b.classList.toggle('elegido', eleccion[f.dataset.clave] === b.dataset.valor);
   menu.querySelector('#seguir').hidden = !jugando;
+  menu.querySelector('#caraCam').innerHTML = 'Asomarse con la cabeza: ' + (cara.activa ? 'Sí' : 'No') + '<small>La cámara se corre si inclinás la cabeza</small>';
   // En el duelo se arranca creando la sala o uniéndose (65-duelo.js).
   const esDuelo = eleccion.modo === 'duelo';
   menu.querySelector('#jugar').hidden = esDuelo; menu.querySelector('#sala').hidden = !esDuelo;
@@ -6928,7 +7036,7 @@ function abrirMenu() {
   for (const k in teclas) teclas[k] = false;
   if (au) au.suspend();
 }
-function cerrarMenu() { menu.hidden = true; window.enMenu = false; if (au) au.resume(); }
+function cerrarMenu() { calibrarCara(); menu.hidden = true; window.enMenu = false; if (au) au.resume(); }
 function prepararModo() {
   reiniciarCombate();
   if (eleccion.modo === 'pelea') peleando = true;
@@ -7165,6 +7273,11 @@ function pasoDuelo(dt) {
     enviar({ t: 'pose', p: redondo(camara.position), q: camara.quaternion.toArray(), m: window.puntoElem ? redondo(window.puntoElem) : null,
       el: elemento, vida: Math.round(vida), caido, esq: esquivando > 0, ll: llamas && potencia > 0 ? redondo(direccion().normalize()) : null });
   }
+  // Muro del rival empujado que te llega: se rompe en tu pantalla y te aturde 2 s (el daño lo manda él).
+  for (const m of muros) if (esAjeno(m) && m.userData.v && !m.userData.roto) {
+    const l = m.worldToLocal(V(camara.position.x, camara.position.y - 0.6, camara.position.z));
+    if (Math.abs(l.x) < 2.4 && Math.abs(l.z) < 1 && l.y < 2 && esquivando <= 0) { romperMuro(m, m.userData.v); aturdirme(2); }
+  }
   duelo.esperaGolpe -= dt;
   if (duelo.golpe > 0 && duelo.esperaGolpe <= 0) { enviar({ t: 'golpe', n: Math.round(duelo.golpe * 10) / 10, desde: redondo(camara.position) }); duelo.golpe = 0; duelo.esperaGolpe = 0.1; }
   if (caido && !duelo.cai && !duelo.fin && duelo.esperaRonda <= 0) { duelo.cai = true; enviar({ t: 'cai' }); finRonda(false); }
@@ -7342,6 +7455,7 @@ function paso(ahora) {
   cuadro += (dt * 1000 - cuadro) * 0.05;
   leerMano();
   window.pasoSinCamara(dt);
+  leerCara(dt); // asomarse con la cabeza (juego/82-cara.js)
 
   let giro = (teclas.KeyQ ? 1 : 0) - (teclas.KeyE ? 1 : 0);
   // Gira solo si la mano se queda en el borde: un barrido o el círculo del rayo no mueven la cámara.
@@ -7349,10 +7463,11 @@ function paso(ahora) {
   if (enBorde > 0.25) giro += apunte.x < 0.5 ? (0.15 - apunte.x) / 0.15 : -(apunte.x - 0.85) / 0.15;
   if (!fijado) camara.rotation.y += giro * 1.8 * dt;
 
+  aturdidoYo = Math.max(0, aturdidoYo - dt);
   const adelante = (teclas.KeyW ? 1 : 0) - (teclas.KeyS ? 1 : 0), lado = (teclas.KeyD ? 1 : 0) - (teclas.KeyA ? 1 : 0);
   const s = Math.sin(camara.rotation.y), c = Math.cos(camara.rotation.y);
   // Movimiento con inercia: acelera y frena suave en el piso; en el aire se corrige menos.
-  const largoDir = Math.hypot(adelante, lado) || 1, tope = (teclas.ShiftLeft ? AGIL.correr : AGIL.caminar) * (agil.cargaTierra > 0 ? 0.3 : 1);
+  const largoDir = Math.hypot(adelante, lado) || 1, tope = (teclas.ShiftLeft ? AGIL.correr : AGIL.caminar) * (agil.cargaTierra > 0 ? 0.3 : 1) * (aturdidoYo > 0 ? 0 : 1);
   const quiereX = (-s * adelante + c * lado) / largoDir * tope, quiereZ = (-c * adelante - s * lado) / largoDir * tope;
   const agarre = 1 - Math.exp(-(agil.enPiso ? (adelante || lado ? AGIL.acelera : AGIL.frena) : AGIL.aire) * dt);
   if (agil.lanzado && !agil.enPiso) { velPiso.x += quiereX * 0.5 * dt; velPiso.z += quiereZ * 0.5 * dt; } // lanzado por el pilar: el envión manda, solo corregís un poco
@@ -7488,7 +7603,7 @@ function paso(ahora) {
     const m = muros[i];
     m.userData.vida -= dt;
     if (m.userData.v) {
-      m.position.addScaledVector(m.userData.v, dt); m.updateMatrixWorld();
+      m.position.addScaledVector(m.userData.v, dt); m.updateMatrixWorld(); surcoDeMuro(m);
       emitir(3, V(m.position.x, 0.2, m.position.z), { ...POLVO, vel: 1.2, radio: 1.8 });
       let choco = false;
       for (const b of bloques) {
@@ -7500,7 +7615,7 @@ function paso(ahora) {
       }
       if (choco) { caerSinApoyo(); sacudida = Math.max(sacudida, 0.2); }
     }
-    if (!m.userData.v) m.position.y += ((m.userData.vida > 0.6 ? 1.3 : -1.6) - m.position.y) * Math.min(1, dt * 10);
+    if (!m.userData.v) m.position.y += ((m.userData.vida > 0.6 ? 1.3 : -1.6) - m.position.y) * Math.min(1, dt * (m.userData.vida > 0.6 ? 21.8 : 10));
     if (m.userData.vida <= 0) { escena.remove(m); muros.splice(i, 1); }
   }
   // Física simple de los bloques: sueltos caen y rebotan contra el piso (no entre sí).
@@ -7563,10 +7678,12 @@ function dibujar(dt) {
   sacudida = Math.max(0, sacudida - dt * 0.8);
   camara.position.x += al(-1, 1) * sacudida * 0.35; camara.position.y += al(-1, 1) * sacudida * 0.35;
   camara.position.add(agil.vista); // balanceo y aterrizaje (juego/58-agil.js)
+  camara.position.add(cara.vista); const ladeo = camara.rotation.z; camara.rotation.z -= cara.vistaX * CARA.ladeo;
+  const rumbo = camara.rotation.y; camara.rotation.y -= cara.giro * CARA.giro; // asomarte mucho gira la vista (solo se ve)
   domo.position.copy(camara.position);
   puntosMat.uniforms.alto.value = render.domElement.height;
   compositor.render();
-  camara.position.copy(guardada);
+  camara.position.copy(guardada); camara.rotation.z = ladeo; camara.rotation.y = rumbo;
 }
 requestAnimationFrame(paso);
 cambiarElemento('fuego');
