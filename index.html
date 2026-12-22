@@ -51,7 +51,7 @@
   <div id="barraMitad" style="position:absolute;left:50%;top:0;bottom:0;width:3px;margin-left:-1px;background:#fffc;display:none"></div>
   <div id="barraTexto" style="position:absolute;inset:0;text-align:center;font:bold 13px/22px sans-serif;color:#fff;text-shadow:0 0 4px #000"></div>
 </div>
-<div style="position:fixed;right:8px;bottom:6px;font:12px sans-serif;color:#fff;text-shadow:0 0 3px #000">versión 22/12 16:26 · fuego: volar + ráfaga (cerrar y abrir la mano rápido) + rayo nuevo (índice 1 s y abrir la mano) + lanzallamas de dos palmas (V de dos y dos) · agua: una sola masa viva (palma = latigazo, sostenida = manguera) · aire: medialunas + bola para andar (Shift sostenido) y planeo (Espacio sostenido al caer)</div>
+<div style="position:fixed;right:8px;bottom:6px;font:12px sans-serif;color:#fff;text-shadow:0 0 3px #000">versión 22/12 20:30 · datos anónimos de rendimiento (Opciones) · fuego: volar + ráfaga (cerrar y abrir la mano rápido) + rayo nuevo (índice 1 s y abrir la mano) + lanzallamas de dos palmas (V de dos y dos) · agua: una sola masa viva (palma = latigazo, sostenida = manguera) · aire: medialunas + bola para andar (Shift sostenido) y planeo (Espacio sostenido al caer)</div>
 <canvas id="cam" width="320" height="240"></canvas>
 <script>
   const estado = document.getElementById('estado');
@@ -16017,7 +16017,7 @@ function vistaMapa(k) {
 }
 
 // ---------------- pantallas ----------------
-const INICIO = [['jugar', 'Jugar', 'Oleadas, jefe, práctica, duelo o un maestro'], ['gestos', 'Cómo se juega', 'Gestos y controles, paso a paso'], ['opciones', 'Opciones', 'Cámara y sonido'], ['salir', 'Salir', 'Hasta la próxima']];
+const INICIO = [['jugar', 'Jugar', 'Oleadas, jefe, práctica, duelo o un maestro'], ['gestos', 'Cómo se juega', 'Gestos y controles, paso a paso'], ['opciones', 'Opciones', 'Cámara, sonido y datos'], ['salir', 'Salir', 'Hasta la próxima']];
 function inicio() {
   return `<section class="pantalla" id="m-inicio">
     <div class="cabeza"><div class="sello"><svg viewBox="60 40 200 300" fill="none" stroke="#f3e2c7" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"><path d="${MANO}"/></svg></div>
@@ -16182,12 +16182,14 @@ function opciones() {
         <div class="aj"><span>Asomarse con la cabeza<small>Inclinás la cabeza y la vista se corre</small></span>${llave('cara', cara.activa)}</div></div>
       <div><div class="seccion">Sonido</div>
         <div class="aj"><span>Silencio<small>Tecla N</small></span>${llave('mudo', mudo)}</div>
+        <div class="seccion">Rendimiento</div>
+        <div class="aj"><span>Enviar datos anónimos<small>Placa, sistema, fps y errores, para que ande mejor. Nunca la cámara ni tu nombre. Tu código: ${MEDIDOR.pc}</small></span>${llave('medidor', MEDIDOR.prendido())}</div>
         <div class="seccion">Sin cámara</div>
         <p class="nota">Si la cámara no ve tu mano se juega con teclado y mouse: hacé clic en el juego para trabar el mouse.</p></div></div>
     <div class="pie-hoja"><button class="btn-vuelta" data-accion="atras">← Volver</button></div></div></section>`;
 }
 function pausa() {
-  const it = [['seguir', 'Seguir', 'Escape también vuelve', 'jugar'], ['jugar', 'Cambiar elemento o modo', 'Arranca de nuevo', 'olas'], ['gestos', 'Cómo se juega', 'Los gestos de cada elemento', 'gestos'], ['opciones', 'Opciones', 'Cámara y sonido', 'opciones'], ['alInicio', 'Volver al inicio', 'Se pierde la pelea', 'salir']];
+  const it = [['seguir', 'Seguir', 'Escape también vuelve', 'jugar'], ['jugar', 'Cambiar elemento o modo', 'Arranca de nuevo', 'olas'], ['gestos', 'Cómo se juega', 'Los gestos de cada elemento', 'gestos'], ['opciones', 'Opciones', 'Cámara, sonido y datos', 'opciones'], ['alInicio', 'Volver al inicio', 'Se pierde la pelea', 'salir']];
   return `<section class="pantalla" id="m-pausa"><div class="hoja angosta"><h2>Un respiro</h2><p class="bajada">La pelea espera.</p>
     <div class="pausa-lista">${it.map(([a, t, s, ic]) => `<button class="tabla" style="opacity:1;animation:none" data-accion="${a}"><span class="ico">${ico(ic)}</span><span><b>${t}</b><small>${s}</small></span></button>`).join('')}</div></div></section>`;
 }
@@ -16286,6 +16288,7 @@ function clic(e) {
     });
   }
   if (b.dataset.tog === 'cara') { ponerCara(!cara.activa); return rearmar('opciones'); }
+  if (b.dataset.tog === 'medidor') { MEDIDOR.poner(!MEDIDOR.prendido()); return rearmar('opciones'); }
   if (b.dataset.tog === 'mudo') { mudo = !mudo; if (salida) salida.gain.value = mudo ? 0 : 1.8; return rearmar('opciones'); }
   if (b.dataset.expo) {
     exposicion = +b.dataset.expo;
@@ -18577,6 +18580,121 @@ if (GEMELO) {
   cerebroMaestro.empezar = cerebroMaestro.parar = () => {};
   cerebroMaestro.usos = () => ({}); cerebroMaestro.info = () => ({});
 }
+// --- Medidor de rendimiento anónimo (22/12) ---
+// Anota cómo le anda el juego a cada persona y manda UN resumen por visita al receptor (carpeta monitoreo/), para optimizar con
+// datos. Sin nombre, sin imágenes de la cámara y sin IP: cada navegador lleva un código al azar ("7F3A-21C0").
+// - Solo manda desde la web publicada (https) y con URL_DATOS puesta. Prueba local: ?medir=http://localhost:8787/api/partida
+// - Se apaga en Opciones (localStorage.medidor = 'no'). window.medidorInfo() muestra lo que mandaría.
+// - Durante la pelea solo suma números; el resumen se arma cada 15 s y queda en localStorage: si Chrome se cierra de golpe, sale
+//   en la próxima visita.
+const MEDIDOR = (() => {
+  const URL_DATOS = 'https://elemental-monitoreo.vercel.app/api/partida'; // dirección del receptor; vacía = no manda nada
+  const pedida = new URLSearchParams(location.search).get('medir') || '';
+  const destino = /^http:\/\/(localhost|127\.0\.0\.1):\d+\//.test(pedida) ? pedida : location.protocol === 'https:' ? URL_DATOS : '';
+  const leer = k => { try { return localStorage.getItem(k); } catch { return null; } };
+  const poner = (k, v) => { try { v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} };
+  const azar = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), x => x.toString(16).padStart(2, '0')).join('').toUpperCase();
+  let pc = leer('medidorPC');
+  if (!/^[0-9A-F]{4}-[0-9A-F]{4}$/.test(pc || '')) { const a = azar(4); pc = a.slice(0, 4) + '-' + a.slice(4); poner('medidorPC', pc); }
+  let activo = leer('medidor') !== 'no';
+  const api = { pc, prendido: () => activo, hayDestino: !!destino,
+    poner(si) { activo = si; poner('medidor', si ? null : 'no'); if (si) nuevo(); else { r = null; try { Object.keys(localStorage).filter(k => k.startsWith('medidor:')).forEach(k => poner(k, null)); } catch {} } } };
+  if (GEMELO) return { ...api, prendido: () => false }; // el maestro corre en un iframe: no es una persona
+
+  const PASO_MS = 0.5, TOPE = 1000; // histograma de cuadros: de a medio ms, hasta 500 ms
+  const red = (x, d = 1) => +(+x || 0).toFixed(d);
+  const navegador = () => {
+    const m = (navigator.userAgentData?.brands || []).find(b => !/not.?a.?brand|chromium/i.test(b.brand)); if (m) return m.brand + ' ' + m.version;
+    const u = navigator.userAgent, f = /(Firefox|Edg|OPR|Chrome)\/(\d+)/.exec(u); return f ? f[1] + ' ' + f[2] : /Safari/.test(u) ? 'Safari ' + (/Version\/(\d+)/.exec(u)?.[1] || '') : 'otro';
+  };
+  const version = (document.body.textContent.match(/versión (\d+\/\d+ [\d:]+)/) || [])[1] || '';
+  let r = null, parte = 0, sesion = azar(6), previo = 0, cpu = 0, manoAntes = 0, tramo = null, guardado = 0;
+  function nuevo() {
+    parte++; previo = 0; tramo = null;
+    r = { desde: performance.now(), seg: 0, casos: new Map(), linea: [], tirones: [], cuantos: 0, enemigos: [0, 1, 2, 3].map(() => ({ ms: 0, n: 0 })), errores: [], perdidas: 0, nivel: PERFIL.nivel };
+  }
+  nuevo();
+
+  // Cuánto trabaja el procesador en cada cuadro. Si el cuadro tarda y esto es corto, lo que frena es la placa (o la espera de la pantalla).
+  const pasoBase = paso;
+  paso = function (ahora) { const t = performance.now(); pasoBase(ahora); cpu += performance.now() - t; };
+
+  const recienTirado = () => { let k = '', m = -1; for (const c in RECARGA) { const hace = RECARGA[c] - enfriar[c]; if (enfriar[c] > 0 && hace < 0.7 && (m < 0 || hace < m)) { m = hace; k = c; } } return k; };
+  function mide(t) {
+    requestAnimationFrame(mide);
+    const ms = previo ? t - previo : 0, mano = CAM.ms - manoAntes, c = cpu;
+    manoAntes = CAM.ms; cpu = 0;
+    if (!r || !jugando || window.enMenu || document.hidden) { previo = 0; return; }
+    previo = t; if (!ms) return;
+    const modo = eleccion.modo, clave = MAPA.actual + '|' + elemento + '|' + modo + '|' + PERFIL.nivel;
+    let k = r.casos.get(clave);
+    if (!k) { if (r.casos.size >= 12) return; r.casos.set(clave, k = { mapa: MAPA.actual, elemento, modo, nivel: PERFIL.nivel, n: 0, ms: 0, cpu: 0, mano: 0, h: new Uint32Array(TOPE + 1) }); }
+    k.n++; k.ms += ms; k.cpu += c; k.mano += mano; k.h[Math.min(TOPE, Math.round(ms / PASO_MS))]++;
+    r.seg += ms / 1000;
+    const vivos = enemigos.length, e = r.enemigos[vivos === 0 ? 0 : vivos < 4 ? 1 : vivos < 7 ? 2 : 3]; e.ms += ms; e.n++;
+    if (!tramo) tramo = { ms: 0, n: 0 };
+    tramo.ms += ms; tramo.n++;
+    if (tramo.ms >= 30000) { if (r.linea.length < 60) r.linea.push(red(tramo.n * 1000 / tramo.ms)); tramo = null; }
+    if (ms > 100) {
+      r.cuantos++;
+      if (r.tirones.length < 8 || ms > r.tirones[r.tirones.length - 1].ms) {
+        r.tirones.push({ ms: Math.round(ms), cpu: Math.round(c), mano: Math.round(mano), seg: Math.round(r.seg), mapa: MAPA.actual, elemento, enemigos: vivos, poder: recienTirado() });
+        r.tirones.sort((a, b) => b.ms - a.ms); r.tirones.length = Math.min(8, r.tirones.length);
+      }
+    }
+  }
+  requestAnimationFrame(mide);
+
+  const percentil = (h, n, p) => { let s = 0; for (let i = 0; i <= TOPE; i++) { s += h[i]; if (s >= n * p) return i * PASO_MS; } return TOPE * PASO_MS; };
+  function resumen() {
+    const cam = window.camaraInfo ? window.camaraInfo() : {}, pre = window.precargaInfo ? window.precargaInfo() : {}, nav = performance.getEntriesByType('navigation')[0] || {};
+    const casos = [...r.casos.values()].sort((a, b) => b.ms - a.ms).map(k => {
+      let lentos = 0; for (let i = Math.floor(33.5 / PASO_MS); i <= TOPE; i++) lentos += k.h[i];
+      return { mapa: k.mapa, elemento: k.elemento, modo: k.modo, nivel: k.nivel, seg: red(k.ms / 1000), fps: red(k.n * 1000 / k.ms), medio: percentil(k.h, k.n, 0.5), p95: percentil(k.h, k.n, 0.95), p99: percentil(k.h, k.n, 0.99), lentos: red(100 * lentos / k.n), cpu: red(k.cpu / k.n), mano: red(k.mano / k.n) };
+    });
+    const linea = r.linea.slice(); if (tramo && tramo.ms > 5000 && linea.length < 60) linea.push(red(tramo.n * 1000 / tramo.ms));
+    return { v: 1, pc, sesion, parte, version, so: PERFIL.so, navegador: navegador(), gpu: PERFIL.gpu.slice(0, 160), backend: PERFIL.backend, software: PERFIL.software,
+      nucleos: navigator.hardwareConcurrency || 0, memoria: navigator.deviceMemory || 0, ventana: [innerWidth, innerHeight], dpr: red(devicePixelRatio, 2), lienzo: [render.domElement.width, render.domElement.height],
+      nivelInicial: r.nivel, nivel: PERFIL.nivel, forzada: PERFIL.forzada, bajada: !!PERFIL.bajada,
+      visita: red((performance.now() - r.desde) / 1000), seg: red(r.seg),
+      carga: { pagina: Math.round(nav.responseEnd || 0), primerCuadro: Math.round(pre.primerCuadro || 0), listo: Math.round(Math.max(0, ...(pre.pasadas || []).map(p => p.listo || 0))) },
+      camara: { usada: CAM.cuadros > 0, delegado: CAM.delegado, ms: CAM.cuadros ? red(CAM.ms / CAM.cuadros) : 0, lecturas: red(cam.lecturasPorSeg), ancho: cam.ancho || 0, alto: cam.alto || 0, conMano: CAM.cuadros ? Math.round(100 * CAM.conMano / CAM.cuadros) : 0 },
+      memoriaMB: Math.round((performance.memory?.usedJSHeapSize || 0) / 1048576), programas: render.info.programs?.length || 0,
+      casos, linea, tirones: r.tirones, tironesTotal: r.cuantos, enemigos: r.enemigos.map(e => ({ seg: red(e.ms / 1000), fps: e.ms ? red(e.n * 1000 / e.ms) : 0 })), errores: r.errores, perdidas: r.perdidas };
+  }
+  const vale = () => r && destino && activo && (r.seg >= 5 || (parte === 1 && performance.now() - r.desde > 15000)); // sin pelear también sirve: puede haberse ido porque tardaba
+  const claveGuardada = () => 'medidor:' + sesion + ':' + parte;
+  function guardar() { if (vale()) poner(claveGuardada(), JSON.stringify({ hora: Date.now(), d: resumen() })); }
+  function cerrar() {
+    if (!vale()) return;
+    const k = claveGuardada(), d = JSON.stringify(resumen());
+    let ok = false; try { ok = navigator.sendBeacon(destino, d); } catch {}
+    poner(k, ok ? null : JSON.stringify({ hora: Date.now(), d: JSON.parse(d) }));
+    nuevo();
+  }
+  // Lo que quedó sin mandar (se cerró de golpe). Menos de 3 minutos = puede ser otra pestaña abierta.
+  function pendientes() {
+    if (!destino || !activo) return;
+    let ks = []; try { ks = Object.keys(localStorage).filter(k => k.startsWith('medidor:') && !k.startsWith('medidor:' + sesion)); } catch {}
+    ks.forEach((k, i) => {
+      let g; try { g = JSON.parse(leer(k)); } catch {}
+      if (!g || !g.d || i > 2) return poner(k, null);
+      if (Date.now() - g.hora < 180000) return;
+      fetch(destino, { method: 'POST', body: JSON.stringify({ ...g.d, cortada: true }), headers: { 'Content-Type': 'text/plain' } }).then(x => { if (x.ok || x.status === 400) poner(k, null); }).catch(() => {});
+    });
+  }
+  if (destino) {
+    setTimeout(pendientes, 8000);
+    setInterval(() => { if (!r) return; if (r.seg >= 900) cerrar(); else if (r.seg !== guardado || parte === 1 && !r.seg) { guardado = r.seg; guardar(); } }, 15000);
+    addEventListener('pagehide', cerrar);
+    let escondida = 0; document.addEventListener('visibilitychange', () => { clearTimeout(escondida); if (document.hidden) { guardar(); escondida = setTimeout(cerrar, 120000); } });
+  }
+  const anotar = m => { if (r && r.errores.length < 3 && m) { m = String(m).replace(/(https?|file|blob):\S+/g, '').slice(0, 140); if (!r.errores.includes(m)) r.errores.push(m); } };
+  addEventListener('error', e => anotar(e.message)); addEventListener('unhandledrejection', e => anotar(e.reason?.message || e.reason));
+  render.domElement.addEventListener('webglcontextlost', () => { if (r) r.perdidas++; });
+  window.medidorInfo = () => r ? resumen() : null; window.medidorCerrar = cerrar;
+  return api;
+})();
 
 function paso(ahora) {
   let dt = Math.max(0, Math.min(0.05, (ahora - antes) / 1000)); antes = ahora;
