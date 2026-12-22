@@ -51,7 +51,7 @@
   <div id="barraMitad" style="position:absolute;left:50%;top:0;bottom:0;width:3px;margin-left:-1px;background:#fffc;display:none"></div>
   <div id="barraTexto" style="position:absolute;inset:0;text-align:center;font:bold 13px/22px sans-serif;color:#fff;text-shadow:0 0 4px #000"></div>
 </div>
-<div style="position:fixed;right:8px;bottom:6px;font:12px sans-serif;color:#fff;text-shadow:0 0 3px #000">versión 22/12 15:30 · fuego: volar + ráfaga (cerrar y abrir la mano rápido) + rayo nuevo (índice 1 s y abrir la mano) · agua: una sola masa viva (palma = latigazo, sostenida = manguera) · aire: medialunas + bola para andar (Shift sostenido) y planeo (Espacio sostenido al caer)</div>
+<div style="position:fixed;right:8px;bottom:6px;font:12px sans-serif;color:#fff;text-shadow:0 0 3px #000">versión 22/12 15:54 · fuego: volar + ráfaga (cerrar y abrir la mano rápido) + rayo nuevo (índice 1 s y abrir la mano) + sin congelones · agua: una sola masa viva (palma = latigazo, sostenida = manguera) · aire: medialunas + bola para andar (Shift sostenido) y planeo (Espacio sostenido al caer)</div>
 <canvas id="cam" width="320" height="240"></canvas>
 <script>
   const estado = document.getElementById('estado');
@@ -8550,7 +8550,7 @@ function empezarEvento(tipo) {
     const pie = piedra(PIEDRAS[0], matOrilla); pie.position.set(EVENTO.pos.x, 0.45, EVENTO.pos.z); pie.scale.set(0.75, 0.9, 0.75);
     const aro = new THREE.Mesh(new THREE.RingGeometry(2.4, 2.55, 56), new THREE.MeshBasicMaterial({ color: new THREE.Color(2.6, 1.1, 0.3), transparent: true, opacity: 0.6, depthWrite: false }));
     aro.rotation.x = -Math.PI / 2; aro.position.set(EVENTO.pos.x, 0.06, EVENTO.pos.z);
-    const luz = new THREE.PointLight(0xff8a3a, 6, 12, 1.6); luz.position.set(EVENTO.pos.x, 2.2, EVENTO.pos.z);
+    const luz = window.brilloPiso ? window.brilloPiso() : new THREE.PointLight(0xff8a3a, 6, 12, 1.6); // una luz nueva en plena pelea recompila todo (59-fuego-precarga.js) luz.position.set(EVENTO.pos.x, 2.2, EVENTO.pos.z);
     EVENTO.luz = luz; EVENTO.partes.push(pie, aro, luz); EVENTO.partes.forEach(p => escena.add(p));
   }
 }
@@ -12714,6 +12714,7 @@ if (!clasico('fuego')) {
     g.rotation.y = Math.atan2(camara.position.x - g.position.x, camara.position.z - g.position.z) + Math.PI * 0.5;
     for (const t of g.children) { const R = t.userData.R * (0.55 + 0.45 * alza); t.scale.set(R, COLUMNA.alto * 1.25 * (0.3 + 0.7 * alza), R); t.material.uniforms.alzar.value = alza; t.material.uniforms.fuerza.value = fuerza; t.material.uniforms.largo.value = 6.283 * t.userData.R; }
   };
+  window.columnaMuestra = () => { const g = armarTubo(V(0, -60, 0)); escena.remove(g); return g; }; // para compilarla al abrir (59-fuego-precarga.js)
   const sacarTubo = g => { escena.remove(g); for (const t of g.children) t.material.dispose(); };
   function columnaDeFuego(c, propio) {
     const C = COLUMNA; c = c.clone().setY(Math.max(0, pisoTotal(c.x, c.z, 1) || 0));
@@ -13078,6 +13079,85 @@ if (!clasico('cometa')) {
   reiniciarCombate = function () { pileta.forEach(soltarCometa); planes = []; racha = 0; clicEn = -99; return reiniciarSinCometa.apply(this, arguments); };
   AYUDAS.fuego = AYUDAS.fuego.replace('Puño: cargar bola de fuego (cuanto más, más grande y destructiva) · abrir la mano: tirarla', 'Cerrar y abrir la mano: ráfaga de fuego, tan seguido como quieras · puño sostenido: la carga (más grande y destructiva)');
   window.cometaInfo = () => ({ vivos: pileta.filter(c => c.vivo).length, racha, tiros: lados, planes: planes.length, ultimo: +ultimoTiroF.toFixed(2) });
+}
+// --- Precarga de efectos (22/12, "mejora general de performance"). Medido con la bola al máximo: un cuadro congelado de 40 a
+// 200 ms por tiro. No era la lógica (0,2 ms): era la placa compilando los efectos en plena pelea. Dos arreglos, valen para los
+// cuatro elementos:
+// 1) Al terminar un efecto se borraba su material y con él el programa ya compilado: el siguiente tiro lo compilaba de nuevo.
+//    El primero de cada clase queda vivo (uno por programa, no crece) y los demás lo reusan.
+// 2) Todo se compila al abrir el juego y al cambiar de mapa (la placa lo hace en segundo plano) y un rato después se dibuja una
+//    vez, escondido y en un solo píxel: con D3D11 la compilación termina recién en el primer dibujo (178 ms medidos).
+// ?clasico=precarga lo apaga.
+if (!clasico('precarga')) {
+  const vivos = new Map(), borrar = THREE.Material.prototype.dispose;
+  THREE.Material.prototype.dispose = function () {
+    if (this.isShaderMaterial) {
+      const k = this.vertexShader + '\n' + this.fragmentShader + this.side, v = vivos.get(k);
+      if (!v) { vivos.set(k, this); return; }
+      if (v === this) return;
+    } else { // los comunes (marcas del piso, cascotes) comparten programa por su configuración: alcanza con no soltarlo
+      const p = render.properties.get(this).programs;
+      if (p) p.forEach(q => { if (!q.fijo) { q.fijo = true; q.usedTimes++; } });
+    }
+    return borrar.call(this);
+  };
+  // La escena se dibuja dentro del compositor: compilar contra la pantalla (como hacía el cambio de mapa) arma otra variante, que no se usa.
+  const compilar = render.compile.bind(render);
+  render.compile = (e, c, destino) => {
+    const t = render.getRenderTarget(); render.setRenderTarget(compositor.renderTarget1);
+    try { return compilar(e, c, destino); } finally { render.setRenderTarget(t); }
+  };
+  // Lo que se crea recién al usarlo: una muestra escondida de cada uno.
+  const muestras = new THREE.Group(); muestras.visible = false; muestras.name = 'muestrasFuego'; escena.add(muestras);
+  const guardar = g => g.children.slice().forEach(m => { const q = m.material; if (q.isShaderMaterial) vivos.set(q.vertexShader + '\n' + q.fragmentShader + q.side, q); muestras.add(m); });
+  { const n = murosFuego.length, c = crearCortina(0, -60, 0, 1); escena.remove(c.malla); murosFuego.length = n; guardar(c.malla); }
+  if (window.columnaMuestra) guardar(window.columnaMuestra());
+  if (bloques[0]) muestras.add(new THREE.Mesh(bloques[0].geometry, matQuemado)); // la piedra chamuscada recién se usa cuando el fuego toca una ruina
+
+  // Llama del evento de oleada (46-oleadas.js): sumaba una luz de verdad en plena pelea, y cambiar la cantidad de luces recompila
+  // TODOS los materiales. Es una mancha de luz cálida en el piso, con el mismo parpadeo (`intensity`).
+  const lienzo = document.createElement('canvas'); lienzo.width = lienzo.height = 128;
+  { const x = lienzo.getContext('2d'), g = x.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, 'rgba(255,150,70,1)'); g.addColorStop(0.35, 'rgba(255,110,40,.45)'); g.addColorStop(1, 'rgba(255,80,20,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); }
+  const texBrillo = new THREE.CanvasTexture(lienzo), geoBrillo = new THREE.PlaneGeometry(11, 11); geoBrillo.rotateX(-Math.PI / 2);
+  window.brilloPiso = () => {
+    const g = new THREE.Group(), m = new THREE.Mesh(geoBrillo, new THREE.MeshBasicMaterial({ map: texBrillo, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.4 }));
+    m.position.y = -2.12; m.renderOrder = 1; g.add(m); // el que llama lo pone a 2,2 m, donde iba la luz
+    Object.defineProperty(g, 'intensity', { get: () => m.material.opacity * 12, set: v => { m.material.opacity = v / 12; } });
+    return g;
+  };
+
+  // Dibuja una vez lo que está escondido o vacío (efectos esperando su turno) y las pasadas apagadas del compositor.
+  const calentar = () => {
+    const volver = [], t = render.getRenderTarget(), destino = compositor.renderTarget1;
+    escena.traverse(o => {
+      if (o.isLight) return;
+      if (!o.visible) { o.visible = true; volver.push(() => { o.visible = false; }); }
+      const g = o.geometry; if (!g || !o.material) return;
+      if (o.frustumCulled) { o.frustumCulled = false; volver.push(() => { o.frustumCulled = true; }); }
+      if (g.drawRange.count === 0) { const n = g.drawRange.start; g.setDrawRange(0, 3); volver.push(() => g.setDrawRange(n, 0)); }
+      if (o.isInstancedMesh && o.count === 0) { o.count = 1; volver.push(() => { o.count = 0; }); }
+      if (g.isInstancedBufferGeometry && g.instanceCount === 0) { g.instanceCount = 1; volver.push(() => { g.instanceCount = 0; }); }
+    });
+    try {
+      destino.scissorTest = true; destino.scissor.set(0, 0, 1, 1); render.setRenderTarget(destino);
+      render.render(escena, camara);
+      for (const p of compositor.passes) if (!p.enabled && p.fsQuad && p.material && !p.renderToScreen) { render.setRenderTarget(destino); p.fsQuad.material = p.material; p.fsQuad.render(render); }
+    } catch (e) { console.warn('precarga', e); } finally {
+      destino.scissorTest = false; destino.scissor.set(0, 0, destino.width, destino.height); render.setRenderTarget(t);
+      for (let i = volver.length - 1; i >= 0; i--) volver[i]();
+    }
+  };
+
+  let hecho = false, ms = 0, msDibujo = 0;
+  const precargar = () => {
+    if (hecho) return; hecho = true;
+    const a = performance.now(); try { render.compile(escena, camara); } catch (e) { console.warn('precarga', e); } ms = performance.now() - a;
+    if (window.perfilInfo && perfilInfo().nivel === 'baja') return; // sin placa de video sería más lento que el tirón
+    setTimeout(() => { const b = performance.now(); calentar(); msDibujo = performance.now() - b; }, 1200); // mientras tanto compila en segundo plano
+  };
+  // Con el guerrero ya cargado (o a los 6 s si no llega), mientras se ve el menú.
+  const t0 = performance.now(), espera = setInterval(() => { if ((window.guerreroListo && guerreroListo()) || performance.now() - t0 > 6000) { clearInterval(espera); setTimeout(precargar, 60); } }, 120);
+  window.precargaInfo = () => ({ hecho, ms: Math.round(ms), dibujo: Math.round(msDibujo), fijos: vivos.size, programas: render.info.programs.length });
 }
 // --- Fuego: el rayo (22/12, Tomi: "carga en el lugar equivocado y la animación tampoco está tan bien"). ---
 // Antes la carga flotaba entre las dos manos, a casi un metro del cuerpo, y el disparo tardaba 0,4 s. Ahora la electricidad
