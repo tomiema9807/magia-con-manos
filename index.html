@@ -51,7 +51,7 @@
   <div id="barraMitad" style="position:absolute;left:50%;top:0;bottom:0;width:3px;margin-left:-1px;background:#fffc;display:none"></div>
   <div id="barraTexto" style="position:absolute;inset:0;text-align:center;font:bold 13px/22px sans-serif;color:#fff;text-shadow:0 0 4px #000"></div>
 </div>
-<div style="position:fixed;right:8px;bottom:6px;font:12px sans-serif;color:#fff;text-shadow:0 0 3px #000">versión 22/12 14:20 · fuego: volar (Espacio sostenido) · agua: – · aire: golpe nuevo (carga en 1 s, viento por el piso)</div>
+<div style="position:fixed;right:8px;bottom:6px;font:12px sans-serif;color:#fff;text-shadow:0 0 3px #000">versión 22/12 14:27 · fuego: volar (Espacio sostenido) · agua: – · aire: medialunas de viento (3 toques = remate; puño lleno = taladro)</div>
 <canvas id="cam" width="320" height="240"></canvas>
 <script>
   const estado = document.getElementById('estado');
@@ -3533,7 +3533,7 @@ function pasoElementos(dt, mano) {
     aireEnMano.position.copy(mano); aireEnMano.scale.setScalar(0.08 + poder * 0.07);
     aireEnMano.children.forEach((m, i) => m.rotation.set(t * (3 + i), t * (5 - i * 2), i));
     const a = t * 9, r = 0.6 - poder * 0.1;
-    emitir(1, mano.clone().add(V(Math.cos(a) * r, al(-0.3, 0.3), Math.sin(a) * r)), { color: 0xffffff, tam: 0.035, vel: 0.1, vida: 0.3, alfa: 0.6 });
+    if (!(typeof esE === 'function' && esE())) emitir(1, mano.clone().add(V(Math.cos(a) * r, al(-0.3, 0.3), Math.sin(a) * r)), { color: 0xffffff, tam: 0.035, vel: 0.1, vida: 0.3, alfa: 0.6 });
   }
 
   for (let i = rayos.length - 1; i >= 0; i--) {
@@ -10485,7 +10485,7 @@ const matVeta = new THREE.ShaderMaterial({
     void main(){ vUv = uv; va = alfa; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
   fragmentShader: 'uniform float tiempo; varying vec2 vUv; varying vec2 va;' + RUIDO_GLSL + `
     void main(){
-      float u = vUv.x, v = vUv.y;
+      float u = clamp(vUv.x, 0.0, 1.0), v = clamp(vUv.y, -1.0, 1.0); // de canto, el MSAA extrapola: sin tope, borde * borde daba miles y el bloom hacía cuadrados blancos
       float perfil = smoothstep(0.0, 0.45, u) * smoothstep(1.0, 0.82, u);
       float borde = 1.0 - v * v; borde *= borde;
       // Se deshace a pedazos a lo largo, como humo fino.
@@ -12896,7 +12896,7 @@ function pasoRafagas(dt) {
         const c = pecho(e);
         if (aSegmento(c, cola, punta) > ancho * 0.85 + 0.45 * e.T.esc) continue;
         r.tocados.add(e);
-        herir(e, entreR(RAFAGA.danio, r.q), { empuje: c.clone().addScaledVector(r.d, -2.5), fuerza: entreR(RAFAGA.fuerza, r.q), sube: entreR(RAFAGA.sube, r.q) });
+        herir(e, entreR(RAFAGA.danio, r.q) * (r.masDanio || 1), { empuje: c.clone().addScaledVector(r.d, -2.5), fuerza: entreR(RAFAGA.fuerza, r.q), sube: Math.max(r.subeMin || 0, entreR(RAFAGA.sube, r.q)) });
         golpeFuerte(e, c, r); // vuelta en el aire, derribo y estampado (59-viento-golpe.js)
         golpeDeRafaga(c, r);
         vientoContraEnemigo(e, r.d, r.q);
@@ -12980,7 +12980,7 @@ function pasoJuntarViento(dt) {
     aprieta.scale.setScalar(0.5 * (1 - 0.2 * c));
     aprieta.material.uniforms.fuerza.value = (0.35 + 0.9 * c) * (1 + 0.4 * Math.min(1, f)) * Math.min(1, poder * 6);
   }
-  if (!juntando) return;
+  if (!juntando || (typeof esE === 'function' && esE())) return; // E dibuja su propia carga (64-aire-12-hoja.js): estas tiras cruzaban la mano
   // hilos que vienen del aire de alrededor y se meten en la mano, girando (más cuanto más movés)
   if (Math.random() < dt * (8 + 30 * f + poder * 6)) {
     const fin = manoLocal(), dir = V().randomDirection(); dir.z = -Math.abs(dir.z) * 0.6 - 0.2; dir.normalize();
@@ -14948,16 +14948,19 @@ addEventListener('keydown', e => { if (e.code === 'Enter' && window.enMenu && do
 // - Carga por tiempo: llena en ~1 s con el puño quieto (mover la mano la apura); llena no se escapa.
 // - Recarga 0,35 s: se pueden tirar 2-3 por segundo.
 // - Cono cercano: a menos de 9 m y ±35° de la mira pega aunque la ráfaga no pase justo por el pecho (cuando llega el frente).
-// - Dibujo para la primera persona, nada redondo (los aros y el cuerpo de D se leían como burbuja): rayas que salen de la
-//   mano, la onda que acuesta pasto y árboles más fuerte, estela de polvo y hojas en V por el piso a lo largo del camino y
-//   cortes rectos al pegar. El tifón (carga llena) sigue igual.
+// - Sale a ~60 m/s y frena (lo rápido que frena se lee como fuerza; antes iba parejo a 34).
+// - Tres toques seguidos = izquierda, derecha y remate: el tercero es más grande y levanta al que agarra.
+// - Dibujo: medialunas de borde nítido (64-aire-12-hoja.js) y el mundo que se abre a los costados: polvo en dos murallas,
+//   hojas, pasto y árboles acostados. El tifón (puño lleno sostenido 0,7 s más) sigue igual.
 // K pasa E → D → C → A → B (la elección queda en localStorage.aireVar4).
 const AIRE_E = {
   junta: { quieta: 0.12, llena: 0.5, tope: 1.7, escapa: 0, rapido: 3, mitad: 1 },
   recarga: 0.35,
   cerca: { largo: 9, cono: 0.61 }, // metros y radianes (35°)
   danio: [16, 56],
-  estela: { cada: 0.022, abre: [2.5, 6], alto: 2.4, alfa: 0.3 },
+  muralla: { cada: 0.8, abre: [3.5, 7], alto: 2.6, alfa: 0.72, color: 0xd3c39f }, // una bocanada por lado cada tantos metros
+  sale: [56, 62], frena: 3.2, crucero: 27, // m/s al salir (toque, llena), cuánto frena y a cuánto se queda
+  serie: { ventana: 0.95, hasta: 0.45, remate: 1.5, sube: 6.5 }, // toques seguidos: tiempo entre uno y otro, carga máxima que cuenta, daño y salto del tercero
   tifonEspera: 0.7, // con la carga llena en 1 s el tifón salía en cada tiro: hay que sostener el puño lleno este rato más
 };
 // La carga se frena en el 94 % (sin tifón) hasta que el puño estuvo ahí tifonEspera; recién ahí llega al 100 % y el
@@ -15040,17 +15043,29 @@ function moverSabana(r, op) {
 }
 
 // ---------- Salida ----------
+// Toques seguidos: 0 y 1 cortan de un lado y del otro, 2 es el remate. Cada lado del duelo lleva su cuenta (la del rival
+// llega con el mismo ritmo): solo cambia el dibujo; el daño lo decide quien tira.
+const serieAire = [{ n: -1, t: -9 }, { n: -1, t: -9 }];
+function pasoDeSerie(q) {
+  const s = serieAire[replicandoAhora() ? 1 : 0], ahora = tiempo.value, S = AIRE_E.serie;
+  s.n = q <= S.hasta && ahora - s.t < S.ventana ? (s.n + 1) % 3 : 0; s.t = ahora;
+  return s.n;
+}
+const remateAire = r => r.e.paso === 2 && r.q <= AIRE_E.serie.hasta;
 const armarRafagaSinE = armarRafaga;
 armarRafaga = function (p, k) {
   armarRafagaSinE.apply(this, arguments);
   const r = p.userData.rafaga;
   if (!r || !esE()) return;
   const o = r.origen, d = r.d, q = r.q;
-  r.e = { estela: 0, cerca: [] };
-  ponerSabana(r);
+  r.e = { muralla: 0, andado: 0, cerca: [], paso: pasoDeSerie(q) };
+  if (remateAire(r)) { r.masDanio = AIRE_E.serie.remate; r.subeMin = AIRE_E.serie.sube; } // los lee pasoRafagas (59-rafaga.js)
+  p.userData.v.setLength(entreR(AIRE_E.sale, q));
+  ponerSabana(r); ponerHoja(r);
   // rayas blancas que salen de la mano abiertas en cono (de atrás se ven correr hacia el blanco)
-  KIT.rayas(Math.round(10 + 16 * q), o.clone().addScaledVector(d, 0.9), { color: 0xf2fffb, vel: 38 + 30 * q, dir: d.clone().multiplyScalar(1.7), abre: 0.28, largo: 2.2 + 3 * q, ancho: 0.028 + 0.015 * q, vida: 0.24, freno: 3, radio: 0.35, alfa: 0.85 });
-  ondaDeAire(o, d, 1.4 + 1.6 * q); // segunda onda junto a la de la base: el pasto y los árboles se acuestan el doble
+  for (let i = 0, n = Math.round(5 + 10 * q); i < n; i++) KIT.rayas(1, o.clone().addScaledVector(d, al(0.8, 2)).addScaledVector(r.lado, al(-1.3, 1.3)).addScaledVector(r.arriba, al(-0.9, 0.9)), { // repartidas: desde un punto, vistas de atrás, eran un asterisco en la mira
+    color: 0xf2fffb, vel: 44 + 30 * q, dir: d.clone().multiplyScalar(1.7), abre: 0.12, largo: 2.4 + 3 * q, ancho: 0.018 + 0.01 * q, vida: 0.22, freno: 3, radio: 0.1, alfa: 0.8 });
+  ondaDeAire(o, d, 1.6 + 2.2 * q); // segunda onda junto a la de la base: el pasto y los árboles se acuestan el doble
   if (replicandoAhora() || (typeof esAjeno === 'function' && esAjeno(p))) return;
   // cono cercano: anota a quién le llega el frente y cuándo
   const vel = Math.max(20, p.userData.v.length()), cos = Math.cos(AIRE_E.cerca.cono), h = V();
@@ -15069,16 +15084,17 @@ dibujarRafaga = function (r, op) {
   dibujarRafagaSinE.apply(this, arguments);
   if (!r.e) return;
   if (r.m) r.m.visible = false; // la cuña de la base, vista de punta, era un óvalo de vidrio
-  moverSabana(r, op);
+  moverSabana(r, op); moverHoja(r, op);
 };
 const sacarRafagaSinE = sacarRafaga;
 sacarRafaga = function (r) {
+  sacarHoja(r);
   if (r.e && r.e.sabana) { escena.remove(r.e.sabana); r.e.sabana.material.dispose(); r.e.sabana = null; }
   sacarRafagaSinE.apply(this, arguments);
 };
 const pasoRafagasSinE = pasoRafagas;
 pasoRafagas = dt => {
-  aplicarE();
+  aplicarE(); pasoCargaE(dt);
   for (const r of rafagasVivas) if (r.e) pasoE(r, dt);
   pasoRafagasSinE(dt);
 };
@@ -15090,26 +15106,28 @@ function pasoE(r, dt) {
     r.e.cerca.splice(i, 1);
     const e = x.e; if (e.vida <= 0 || r.tocados.has(e)) continue;
     r.tocados.add(e); const c = pecho(e);
-    herir(e, entreR(RAFAGA.danio, r.q), { empuje: c.clone().addScaledVector(r.d, -2.5), fuerza: entreR(RAFAGA.fuerza, r.q), sube: entreR(RAFAGA.sube, r.q) });
+    herir(e, entreR(RAFAGA.danio, r.q) * (r.masDanio || 1), { empuje: c.clone().addScaledVector(r.d, -2.5), fuerza: entreR(RAFAGA.fuerza, r.q), sube: Math.max(r.subeMin || 0, entreR(RAFAGA.sube, r.q)) });
     golpeFuerte(e, c, r); golpeDeRafaga(c, r); vientoContraEnemigo(e, r.d, r.q);
   }
   if (!r.p.parent) { // terminó sin pegar: con carga llena el tifón nace donde terminó (como en D)
     if (!r.tifon && tifonListoE(r)) { r.tifon = true; tifon(r.puntaP.clone(), r.d, typeof esAjeno === 'function' && esAjeno(r.p)); }
     return;
   }
-  // estela en V: polvo y hojas que el frente tira a los dos costados del camino, al ras del piso
-  const punta = r.p.position, piso = pisoTotal(punta.x, punta.z, punta.y), E = AIRE_E.estela;
+  // sale disparada y frena
+  const v = r.p.userData.v, rap = v.length(); if (rap > AIRE_E.crucero) v.setLength(AIRE_E.crucero + (rap - AIRE_E.crucero) * Math.exp(-AIRE_E.frena * dt));
+  // el mundo se abre a los costados: dos murallas de polvo que ruedan para afuera, hojas y pasto arrancado
+  const punta = r.p.position, piso = pisoTotal(punta.x, punta.z, punta.y), E = AIRE_E.muralla;
   if (punta.y - piso > E.alto) return;
   const adelante = _hE.copy(r.d).setY(0); if (adelante.lengthSq() < 1e-4) return; adelante.normalize();
-  const lado = _lE.set(-adelante.z, 0, adelante.x), rap = r.p.userData.v.length(), cerca = 1 - (punta.y - piso) / E.alto;
-  r.e.estela -= dt;
-  while (r.e.estela <= 0) {
-    r.e.estela += E.cada;
+  const lado = _lE.set(-adelante.z, 0, adelante.x), cerca = 1 - 0.7 * (punta.y - piso) / E.alto;
+  r.e.muralla -= rap * dt;
+  while (r.e.muralla <= 0) {
+    r.e.muralla += E.cada;
     for (const s of [-1, 1]) {
-      const pie = V(punta.x, piso + 0.12, punta.z).addScaledVector(lado, s * (0.5 + r.anchoP * 0.6)).addScaledVector(adelante, al(-1.5, 0));
-      const v = lado.clone().multiplyScalar(s * al(E.abre[0], E.abre[1]) * (0.7 + 0.5 * r.q)).addScaledVector(adelante, rap * al(0.12, 0.3)).setY(al(0.4, 1.4));
-      emitir(1, pie, { ...POLVO, tam: al(0.35, 0.75), crece: 1.4, vida: al(0.6, 1.1), alfa: E.alfa * cerca, freno: 2.6, vel: 0.4, radio: 0.3, dir: v });
-      if (Math.random() < 0.35) emitir(1, pie, { color: Math.random() < 0.5 ? 0x8a6a2e : 0x5e6b2a, tam: al(0.06, 0.11), vida: al(0.9, 1.5), alfa: 0.9, freno: 1.1, vel: 0.5, sube: 1.5, g: -2.2, dir: v.clone().multiplyScalar(1.2).setY(al(2, 4)) });
+      const pie = V(punta.x, piso + 0.18, punta.z).addScaledVector(lado, s * (0.45 + r.anchoP * 0.7)).addScaledVector(adelante, al(-1.2, 0.2));
+      const hacia = lado.clone().multiplyScalar(s * al(E.abre[0], E.abre[1]) * (0.75 + 0.6 * r.q)).addScaledVector(adelante, al(2, 5));
+      KIT.humo(1, pie, { exacto: true, color: E.color, tam: [0.22 + 0.12 * r.q, 0.75 + 0.75 * r.q], vida: 0.6 + 0.35 * r.q, vel: 0.5, dir: hacia, plano: 0.9, freno: 3, sube: 0.35, alfa: E.alfa * cerca, radio: 0.15, piso });
+      for (let i = 0; i < 2; i++) if (Math.random() < 0.55) emitir(1, pie, { color: [0x8a6a2e, 0x6f8a35, 0x9ab04a, 0xb5702e][Math.floor(Math.random() * 4)], tam: al(0.05, 0.1), vida: al(0.8, 1.4), alfa: 0.95, freno: 1.1, vel: 0.8, sube: 1.5, g: 5, dir: hacia.clone().multiplyScalar(al(0.7, 1.3)).setY(al(2, 5)) });
     }
   }
 }
@@ -15119,16 +15137,186 @@ const golpeDeRafagaSinE = golpeDeRafaga;
 golpeDeRafaga = function (c, r) {
   golpeDeRafagaSinE.apply(this, arguments);
   if (!r.e) return;
-  KIT.golpe({ pos: c, dir: r.d, q: 0.25 + 0.6 * r.q, elem: 'aire', sonido: false, sentir: false, restos: 0.6 });
-  // cortes rectos que salen del golpe (los arcos de D, vistos de frente, eran una diana)
-  KIT.rayas(Math.round(8 + 10 * r.q), c, { color: 0xf6fffc, vel: 22 + 18 * r.q, dir: r.d.clone().multiplyScalar(0.6), abre: 1, largo: 1.6 + 2 * r.q, ancho: 0.035, vida: 0.2, freno: 6, radio: 0.2 });
-  const piso = pisoTotal(c.x, c.z, c.y);
-  if (c.y - piso < 2.2) polvareda(V(c.x, piso, c.z), 1.2 + 1.2 * r.q, Math.round(16 + 20 * r.q), 0.7 + 0.5 * r.q);
+  corteDeAire(c, r);
   if (tifonListoE(r) && !r.tifon) { r.tifon = true; tifon(c, r.d, typeof esAjeno === 'function' && esAjeno(r.p)); }
 };
 
 window.aireEInfo = () => ({ variante: aireVar, junta: { ...RAFAGA.junta }, recarga: RECARGA.rafaga, danio: RAFAGA.danio.slice(),
   vivas: rafagasVivas.filter(r => r.e).map(r => ({ q: +r.q.toFixed(2), tocados: r.tocados.size, cercaPend: r.e.cerca.length })) });
+// --- Hoja de viento (22/12): el dibujo del golpe de aire E (64-aire-10-golpe.js) ---
+// Referencia: las medialunas de Aang (docs/referencias/aire-maestros-2026-12-21.md, 2:45, 3:35 y 4:35): arco blanco de
+// borde nítido con una banda translúcida rayada atrás; cerca de la cámara ocupa media pantalla.
+// Una sola malla con hasta 3 brazos. Toque = 1 medialuna (se alterna el lado: izquierda, derecha y el remate parado).
+// Media carga = 2 cruzadas. Llena = 3 en espiral que giran como un taladro. Nunca un círculo cerrado (sería burbuja).
+// De atrás se lee porque la cola se estira hacia tu cámara y la perspectiva la abre; una línea verde agua oscura detrás
+// del filo la despega del cielo y del pasto claros (lo blanco sobre claro no se veía).
+const HOJA = {
+  brazos: 3, arco: 1.12, // medio arco en radianes (64° para cada lado)
+  radio: [1.2, 2.3], nace: 0.4, abre: 0.13, // radio final (toque → llena), con qué fracción nace y en cuánto se abre
+  cola: [1.7, 5.2], gruesa: [0.42, 0.7], giro: [0, 9], // largo de la cola, grosor de la luna y vueltas (rad/s)
+};
+const geoHoja = (() => {
+  const nu = 52, nv = 14, pos = [], idx = [];
+  for (let b = 0; b < HOJA.brazos; b++) for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) {
+    pos.push(i / nu * 2 - 1, Math.pow(j / nv, 1.6), b); // más filas cerca del filo
+    if (i < nu && j < nv) { const a = b * (nu + 1) * (nv + 1) + i * (nv + 1) + j, c = a + nv + 1; idx.push(a, c, a + 1, c, c + 1, a + 1); }
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); return g;
+})();
+// z de la malla = hacia donde va; el filo está en z = 0 y la cola en z negativo.
+function matHoja() {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    uniforms: { tiempo, uN: { value: 1 }, uR: { value: 1 }, uArco: { value: HOJA.arco }, uEsp: { value: 0 }, uInc: { value: 0.9 }, uGiro: { value: 0 }, uL: { value: 1 },
+      uTor: { value: 0 }, uGr: { value: 0.3 }, uBaja: { value: 0.5 }, uAlfa: { value: 1 }, uEr: { value: 0 }, uSem: { value: Math.random() * 40 }, uFilo: { value: 0.1 }, uCerca: { value: 1 } },
+    vertexShader: `uniform float uN, uR, uArco, uEsp, uInc, uGiro, uL, uTor, uGr, uBaja, uCerca; varying float vU, vV, vP, vCerca, vB;
+      void main(){
+        float u = position.x, v = position.y, b = position.z;
+        if (b > uN - 0.5) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
+        float afina = pow(max(cos(u * 1.5708), 0.0), mix(0.7, 1.1, uEsp)), t = u * 0.5 + 0.5;
+        float r = uR * mix(1.0, mix(0.34, 1.0, t), uEsp), a = u * uArco * mix(1.0, 0.8, uEsp) - v * uTor;
+        r += uGr * afina * v;                                             // la luna engorda hacia afuera
+        vec3 p = vec3(sin(a) * r, cos(a) * r - uBaja * uR, 0.0);
+        p.z = -v * uL * mix(0.4, 1.0, afina) - mix((1.0 - cos(u * uArco)) * uR * 0.8, r * 0.75, uEsp); // las puntas quedan atrás
+        p = vec3(p.x, p.y * sin(uInc) , p.z + p.y * cos(uInc));            // el arco se acuesta hacia adelante
+        float g = uGiro + b * 6.28318 / max(uN, 1.0), c = cos(g), s = sin(g);
+        p.xy = mat2(c, s, -s, c) * p.xy;
+        vU = u; vV = v; vP = afina; vB = b;
+        vec4 m = modelViewMatrix * vec4(p, 1.0); vCerca = mix(1.0, smoothstep(0.35, 1.3, -m.z), uCerca); gl_Position = projectionMatrix * m;
+      }`,
+    fragmentShader: 'uniform float tiempo, uAlfa, uEr, uSem, uFilo; varying float vU, vV, vP, vCerca, vB;\n' + RUIDO_GLSL + `
+      void main(){
+        float v = clamp(vV, 0.0, 1.0), u = clamp(vU, -1.0, 1.0), p = clamp(vP, 0.0, 1.0), sem = uSem + vB * 7.3;
+        float n = ruidoS(vec3(u * 11.0 + sem, v * 1.3 - tiempo * 6.0, sem)) * 0.65 + ruidoS(vec3(u * 27.0 - sem, v * 2.1 - tiempo * 9.0, 3.0)) * 0.35;
+        float grosor = uFilo * (0.55 + 0.45 * p) * (0.8 + 0.4 * n);
+        float filo = 1.0 - smoothstep(grosor * 0.8, grosor, v);
+        float tinta = smoothstep(grosor * 0.8, grosor * 1.15, v) * (1.0 - smoothstep(grosor * 1.5, grosor * 3.6, v));
+        float raya = smoothstep(0.0, 0.07, n - 0.36 - v * 0.34);           // vetas de pincel, cada vez menos hacia la cola
+        float velo = 1.0 - smoothstep(0.0, 0.55, v);
+        float a = max(max(filo * 0.97, tinta * 0.42), max(raya * 0.62 * (1.0 - v) * (1.0 - v * 0.4), velo * 0.16));
+        a *= smoothstep(0.0, 0.16, p) * vCerca * uAlfa;
+        a *= smoothstep(uEr - 0.1, uEr + 0.02, n * 0.7 + 0.3 * (1.0 - v) + 0.02);  // se deshace a pedazos
+        if (a < 0.01) discard;
+        vec3 c = mix(vec3(0.62, 0.90, 0.87), vec3(0.97, 1.0, 1.0), clamp(filo + raya * 0.75, 0.0, 1.0));
+        c = mix(c, vec3(0.10, 0.36, 0.38), tinta * (1.0 - raya * 0.7) * (1.0 - filo));
+        gl_FragColor = vec4(c, a);
+        #include <tonemapping_fragment>
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+// Mallas que se reusan: crear un material por tiro costaba un tirón.
+const hojasLibres = [];
+function pedirHoja() {
+  const m = hojasLibres.pop() || new THREE.Mesh(geoHoja, matHoja());
+  m.frustumCulled = false; m.renderOrder = 6; m.visible = true; m.material.uniforms.uSem.value = Math.random() * 40; m.material.uniforms.uCerca.value = 1; escena.add(m); return m;
+}
+function soltarHoja(m) { if (!m) return; escena.remove(m); if (hojasLibres.length < 10) hojasLibres.push(m); }
+const _mHoja = new THREE.Matrix4();
+const orientarHoja = (m, r) => m.quaternion.setFromRotationMatrix(_mHoja.makeBasis(r.lado, r.arriba, V().crossVectors(r.lado, r.arriba)));
+
+// ---------- Del golpe: nace en la mano, vuela con la punta y se deshace ----------
+function ponerHoja(r) {
+  const q = r.q, e = r.e, llena = q >= 0.8, media = !llena && q >= 0.45;
+  e.hoja = pedirHoja(); orientarHoja(e.hoja, r);
+  // la malla mira hacia +z: con lado × arriba apuntando para atrás se da vuelta
+  if (V().crossVectors(r.lado, r.arriba).dot(r.d) < 0) e.hoja.quaternion.multiply(new THREE.Quaternion().setFromAxisAngle(EJE_Y, Math.PI));
+  e.n = llena ? 3 : media ? 2 : 1;
+  e.giro0 = llena || media ? al(0, 6.28) : [0.95, -0.95, 0][e.paso % 3]; // toque: corta de un lado, del otro y el tercero parado
+  e.gira = entreR(HOJA.giro, q) * (llena ? 1 : 0.6) * (e.n > 1 ? 1 : 0);
+  e.R = entreR(HOJA.radio, q) * (e.n === 1 && e.paso % 3 === 2 ? 1.35 : 1);
+  // dos hilos por brazo que salen de las puntas y marcan el camino hacia el punto de fuga
+  e.estelas = [];
+  for (let b = 0; b < e.n; b++) for (const s of e.n === 1 ? [-1, 1] : [1]) {
+    const camino = (x, o) => {
+      x = Math.max(x, 3.2);
+      const g = e.giro0 + b * 6.28318 / e.n + e.gira * Math.max(0, x) / 34, R = e.R * Math.min(1, HOJA.nace + Math.max(0, x) / 4), a = g - s * HOJA.arco * 0.98;
+      const cx = Math.sin(-a), cy = Math.cos(a), bj = e.n === 1 ? 0.5 * R : 0;
+      return o.copy(r.origen).addScaledVector(r.d, x).addScaledVector(r.lado, cx * R + Math.sin(e.giro0) * bj).addScaledVector(r.arriba, cy * R - Math.cos(e.giro0) * bj);
+    };
+    e.estelas.push(veta(camino, { vida: 1.2, vel: 0, largo: 5 + 5 * q, ancho: 0.016 + 0.012 * q, alfa: 0.75 }));
+  }
+}
+function moverHoja(r, op) {
+  const e = r.e, m = e.hoja; if (!m) return;
+  const u = m.material.uniforms, x = r.puntaP.distanceTo(r.origen), abre = Math.min(1, r.t / HOJA.abre), fin = r.fin >= 0 ? Math.min(1, r.fin / 0.3) : 0;
+  const crece = 1 - (1 - abre) * (1 - abre);
+  m.position.copy(r.puntaP);
+  u.uN.value = e.n; u.uEsp.value = e.n > 1 ? 1 : 0; u.uBaja.value = e.n > 1 ? 0 : 0.5; u.uInc.value = e.n > 1 ? 1.57 : 0.95;
+  u.uR.value = e.R * (HOJA.nace + (1 - HOJA.nace) * crece) * (1 + 0.25 * fin);
+  u.uL.value = Math.min(x * 0.85 + 0.15, entreR(HOJA.cola, r.q)); u.uGr.value = entreR(HOJA.gruesa, r.q) * (0.5 + 0.5 * crece);
+  u.uTor.value = e.n > 1 ? 1.15 : 0; u.uGiro.value = e.giro0 + e.gira * r.t;
+  u.uFilo.value = e.n > 1 ? 0.075 : 0.17; u.uEr.value = fin * 1.05; u.uAlfa.value = Math.min(1, op * 1.4);
+  for (const h of e.estelas) { if (r.fin < 0) h.s0 = x; else if (h.vida > 0.2) h.vida = 0.2; }
+}
+function sacarHoja(r) { if (r.e && r.e.hoja) { soltarHoja(r.e.hoja); r.e.hoja = null; } }
+
+// ---------- Al pegar: el corte queda dibujado sobre el que lo recibe y el aire sale por atrás ----------
+function corteDeAire(c, r) {
+  const q = r.q, g = r.e.giro0 + r.e.gira * r.t, piso = pisoTotal(c.x, c.z, c.y), cerca = c.y - piso < 2.4, n = r.d.clone().negate();
+  KIT.destello(c, { tam: 0.5 + 1.6 * q, color: 0xe6fff6, brillo: 1, vida: 0.09 });
+  // uno o dos tajos blancos cruzados (arcos abiertos, nunca vuelta entera)
+  for (let i = 0, k = q > 0.45 ? 2 : 1; i < k; i++) {
+    const R = 1.1 + 1.5 * q, a = Math.PI / 2 - g + i * 1.7, corre = V().addScaledVector(r.lado, Math.cos(a)).addScaledVector(r.arriba, Math.sin(a));
+    KIT.arco(c.clone().addScaledVector(corre, -R * 0.6), { normal: [r.lado, r.arriba], radio: [R * 0.8, R * 1.05], desde: a - 1.1, barrido: 2.2, grosor: 0.2 + 0.16 * q, vida: 0.2 + 0.06 * q, color: 0xe9fff8, alfa: 1, retraso: i * 0.03 });
+  }
+  KIT.rayas(8 + 14 * q, c, { color: 0xf6fffc, vel: 24 + 20 * q, dir: r.d.clone().multiplyScalar(1.1), abre: 0.8, largo: 1.4 + 2 * q, ancho: 0.03 + 0.012 * q, vida: 0.2, freno: 5, radio: 0.3 });
+  // el soplo le atraviesa el cuerpo: polvo en abanico por detrás
+  const h = V(r.d.x, 0, r.d.z).normalize();
+  if (cerca) {
+    const pie = V(c.x, piso + 0.2, c.z);
+    KIT.humo(5 + 9 * q, pie, { color: 0xd3c39f, tam: [0.35 + 0.2 * q, 1.1 + 1.1 * q], vida: 0.7 + 0.4 * q, vel: 3 + 4 * q, dir: h.clone().multiplyScalar(5 + 6 * q), plano: 0.95, freno: 3.2, sube: 0.25, alfa: 0.75, radio: 0.4, piso });
+    KIT.restos(3 + 9 * q, pie, { color: [0x5c5240, 0x7a6a50, 0x6d7a35], tam: [0.04, 0.09 + 0.1 * q], vel: 3 + 3 * q, dir: h.clone().multiplyScalar(0.9), sube: 2 + 3 * q, vida: 4 });
+    KIT.huella('viento', pie.clone().setY(piso), { tam: 0.8 + 1.4 * q, vida: 6 });
+  }
+  if (r.e.volados) r.e.volados.length = 0;
+}
+
+// ---------- Cargando: el aire de adelante entra en espiral al puño ----------
+// Tres trazos cortos que giran alrededor del puño (abiertos, sin disco ni bola) y hilos largos que llegan desde el campo.
+let hojaPuno = null, hiloCarga = 0;
+function pasoCargaE(dt) {
+  const juntando = esE() && elemento === 'aire' && gesto === 'puño' && poder > 0;
+  if (!juntando) { if (hojaPuno) { soltarHoja(hojaPuno); hojaPuno = null; } return; }
+  const c = kDe(poder), mano = manoEnMundo(), d = direccion();
+  if (!hojaPuno) { hojaPuno = pedirHoja(); hojaPuno.userData.g = 0; }
+  const m = hojaPuno, u = m.material.uniforms, lleno = c > 0.93;
+  m.userData.g -= dt * (9 + 13 * c);
+  m.position.copy(mano).addScaledVector(d, 0.1); m.quaternion.copy(camara.quaternion).multiply(_qAtras);
+  u.uN.value = 3; u.uEsp.value = 1; u.uBaja.value = 0; u.uInc.value = 1.57; u.uCerca.value = 0;
+  u.uR.value = 0.17 + 0.12 * c + (lleno ? 0.012 * Math.sin(tiempo.value * 40) : 0); u.uL.value = 0.1; u.uGr.value = 0.03 + 0.045 * c;
+  u.uTor.value = -0.5; u.uGiro.value = m.userData.g; u.uFilo.value = 0.3; u.uEr.value = 0; u.uAlfa.value = Math.min(1, poder * 3) * (0.55 + 0.4 * c);
+  // hilos que nacen a 3-6 m adelante, bajos y a los costados, y se clavan en el puño
+  hiloCarga -= dt * (14 + 26 * c);
+  const f = V(d.x, 0, d.z).normalize(), l = V(-f.z, 0, f.x);
+  while (hiloCarga <= 0) {
+    hiloCarga++;
+    const s = Math.random() < 0.5 ? -1 : 1, ini = mano.clone().addScaledVector(f, al(2.2, 5.5)).addScaledVector(l, s * al(0.6, 2.6)); ini.y = camara.position.y + al(-1.5, 0.5);
+    const giro = mano.clone().lerp(ini, 0.45).addScaledVector(l, -s * al(0.3, 0.9)).add(V(0, al(-0.2, 0.7), 0)), a = camara.worldToLocal(ini.clone()), b = camara.worldToLocal(giro);
+    veta((x, o) => { const k = Math.min(1, Math.max(0, x)), w = 1 - k, z = camara.worldToLocal(manoEnMundo());
+      o.set(a.x * w * w + 2 * b.x * w * k + z.x * k * k, a.y * w * w + 2 * b.y * w * k + z.y * k * k, a.z * w * w + 2 * b.z * w * k + z.z * k * k); return camara.localToWorld(o); },
+      { vida: 0.36, vel: 3, largo: 0.42, ancho: 0.008 + 0.006 * c, alfa: 0.5 + 0.3 * c });
+    // lo que el puño chupa del piso
+    if (Math.random() < 0.3 + 0.3 * c) {
+      const pie = V(ini.x, pisoTotal(ini.x, ini.z, ini.y) + 0.1, ini.z), v = mano.clone().sub(pie).multiplyScalar(1.3).setY(al(1.2, 2.4));
+      emitir(1, pie, { color: Math.random() < 0.5 ? 0x8a6a2e : 0x6f8a35, tam: al(0.05, 0.09), vida: 0.6, alfa: 0.9, freno: 0.4, vel: 0.3, dir: v });
+    }
+  }
+}
+const _qAtras = new THREE.Quaternion().setFromAxisAngle(V(0, 1, 0), Math.PI);
+window.hojaInfo = () => ({ vivas: escena.children.filter(o => o.geometry === geoHoja).length, libres: hojasLibres.length });
+
+// Los 4 anillos que 37-brazos.js le pone al brazo con aire se leían como tiras de plástico blanco sobre la mano: con E se
+// apagan (se reconocen por su geometría; no se toca ese archivo, que es de todos los elementos).
+if (window.pasoBrazos) {
+  const pasoBrazosSinHoja = window.pasoBrazos; let anillosBrazo = null;
+  window.pasoBrazos = dt => {
+    pasoBrazosSinHoja(dt);
+    if (elemento !== 'aire' || !esE()) return;
+    if (!anillosBrazo || !anillosBrazo.length) { anillosBrazo = []; escena.traverse(o => { const p = o.geometry && o.geometry.type === 'TorusGeometry' && o.geometry.parameters; if (p && p.radius === 1 && p.tube === 0.05 && p.tubularSegments === 24 && o.material.vertexColors) anillosBrazo.push(o); }); }
+    for (const m of anillosBrazo) m.visible = false;
+  };
+}
 
 // --- Duelo online: dos personas por código de sala. Diseño: fuente/diseno-duelo.md ---
 // Quien tira decide si pegó: el rival es un enemigo sin IA en tu pantalla y el golpe viaja por la red.
