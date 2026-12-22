@@ -51,7 +51,7 @@
   <div id="barraMitad" style="position:absolute;left:50%;top:0;bottom:0;width:3px;margin-left:-1px;background:#fffc;display:none"></div>
   <div id="barraTexto" style="position:absolute;inset:0;text-align:center;font:bold 13px/22px sans-serif;color:#fff;text-shadow:0 0 4px #000"></div>
 </div>
-<div style="position:fixed;right:8px;bottom:6px;font:12px sans-serif;color:#fff;text-shadow:0 0 3px #000">versión 21/12g · manos más chicas y la bola sale de la derecha</div>
+<div style="position:fixed;right:8px;bottom:6px;font:12px sans-serif;color:#fff;text-shadow:0 0 3px #000">versión 22/12 00:34 · fuego: – · agua: – · aire: golpe nuevo (carga en 1 s, viento por el piso)</div>
 <canvas id="cam" width="320" height="240"></canvas>
 <script>
   const estado = document.getElementById('estado');
@@ -6782,6 +6782,29 @@ function limpiarCaidos() { caidos.splice(0).forEach(c => { escena.remove(c.e.g);
     for (const c of ['pos', 'rot', 'dedos', 'elem']) a[c].forEach((v, i) => a[c][i] += (b[c][i] - v) * k);
     a.muneca += (b.muneca - a.muneca) * k; a.abre += (b.abre - a.abre) * k;
   };
+  // 21/12 (Tomi: "los movimientos de brazos y manos son toscos"). Antes cada pose se acercaba en línea recta y frenando
+  // (sin anticipo, sin pasarse, sin rebote) y, con los brazos del guerrero, todo se achica al 42 % (MANOS_B.k): casi no se
+  // movían. Ahora: resortes (aceleran, se pasan un poco y vuelven), la carga tira la mano atrás y abajo y la hace temblar,
+  // el golpe sale en 50 ms, se pasa y rebota, la otra mano se recoge (como en artes marciales), respingo al recibir un
+  // golpe, hundida al aterrizar e inercia al girar la vista. Medidas para los brazos del guerrero (por defecto).
+  // ?clasico=manos = como antes.
+  const VIVOS = !clasico('manos');
+  const MOV = { der: [420, 0.6], izq: [230, 0.7], dedos: [650, 0.55], carga: { atras: 0.05, baja: -0.035, tiembla: 0.008, gira: 0.1 },
+    golpe: { ida: 0.05, rebote: 12, apaga: 11, recoge: 0.14, baja: 0.08, gira: 0.07, centro: 0.13, sube: 0.06 }, respingo: [0.1, 0.12, 0.3], hunde: 0.12, inercia: [0.02, 0.05] };
+  const velDe = p => ({ pos: [0, 0, 0], rot: [0, 0, 0], dedos: p.dedos.map(() => 0), elem: [0, 0, 0], muneca: 0, abre: 0 });
+  const velD = velDe(POSES.quieto), velI = velDe(POSES.baja);
+  const pasoResorte = (x, obj, vel, k, z, h) => { const nv = vel + ((obj - x) * k - vel * 2 * z * Math.sqrt(k)) * h; return [x + nv * h, nv]; };
+  const resorte = (a, b, v, h, K, Z) => {
+    for (const c of ['pos', 'rot', 'elem', 'dedos']) for (let i = 0; i < a[c].length; i++) {
+      const [kk, zz] = c === 'dedos' ? MOV.dedos : [K, Z], [x, nv] = pasoResorte(a[c][i], b[c][i], v[c][i], kk, zz, h); a[c][i] = x; v[c][i] = nv;
+    }
+    for (const c of ['muneca', 'abre']) { const [x, nv] = pasoResorte(a[c], b[c], v[c], MOV.dedos[0], MOV.dedos[1], h); a[c] = x; v[c] = nv; }
+  };
+  const mover = (a, b, v, dt, kViejo, [K, Z]) => {
+    if (!VIVOS) return acercar(a, b, kViejo);
+    const n = Math.max(1, Math.ceil(Math.min(dt, 0.1) * 60)), h = Math.min(dt, 0.1) / n;
+    for (let i = 0; i < n; i++) resorte(a, b, v, h, K, Z);
+  };
   const q = new THREE.Quaternion();
   const girar = (b, nombre, eje, ang) => b.huesos[nombre].quaternion.multiply(q.setFromAxisAngle(b.base[nombre][eje], ang));
   const poner = (b, p, extraPos, extraRot) => {
@@ -6824,6 +6847,7 @@ function limpiarCaidos() { caidos.splice(0).forEach(c => { escena.remove(c.e.g);
   // Después de un poder enorme los brazos bajan un momento: lo que pasa adelante se ve entero. Cerrar el puño los trae de vuelta.
   let muestra = null, bajo = 0; window.mostrarGolpe = (espera, dura) => { muestra = { t: -espera, dura }; };
   let empuje = 0, paso0 = 0, andar = 0, fuerza = 0;
+  let cargaSuelta = 0, cargaVis = 0, respingo = 0, hunde = 0, enPisoAntes = true, vyAntes = 0, yawAntes = camara.rotation.y, giroVel = 0;
   const previa = camara.position.clone();
   window.pasoBrazos = dt => {
     if (!der || !izq) return;
@@ -6844,15 +6868,35 @@ function limpiarCaidos() { caidos.splice(0).forEach(c => { escena.remove(c.e.g);
       const lado = ag.pared === undefined ? 0 : ag.pared * 0.7;
       const kr = 1 - Math.exp(-dt * 28);
       acercar(actual, mano(ag.alto + lado), kr); acercar(actualI, mano(ag.alto - lado), kr);
-    } else acercar(actual, pose, k);
-    if (!ag) acercar(actualI, ambas ? AMBAS : pista > 0.3 ? POSES.palma : nombre === 'palma' && elemento !== 'tierra' ? { ...POSES.baja, pos: [0.46, -0.52, -0.84] } : guardia ? guardia.izq : POSES.baja, k * 0.5);
+    } else mover(actual, pose, velD, dt, k, MOV.der);
+    if (!ag) mover(actualI, ambas ? AMBAS : pista > 0.3 ? POSES.palma : nombre === 'palma' && elemento !== 'tierra' ? { ...POSES.baja, pos: [0.46, -0.52, -0.84] } : guardia ? guardia.izq : POSES.baja, velI, dt, k * 0.5, MOV.izq);
     enGuardia += ((libre ? 1 : 0) - enGuardia) * Math.min(1, dt * 4);
 
     // respiración, balanceo al caminar, seguimiento de la mira y empujón al lanzar
     const v = dt ? Math.hypot(camara.position.x - previa.x, camara.position.z - previa.z) / dt : 0; previa.copy(camara.position);
     andar += (Math.min(1, v / 6) - andar) * Math.min(1, dt * 6); paso0 += dt * (6 + v);
-    empuje = Math.max(0, empuje - dt * 3.2);
-    const golpe = Math.sin(Math.PI * Math.pow(1 - empuje, 0.55)) * (empuje > 0 ? 1 : 0);
+    empuje = Math.max(0, empuje - dt * (VIVOS ? 2.2 : 3.2));
+    let golpe;
+    if (VIVOS) { // sale en G.ida, se pasa y rebota hacia el cuerpo; más fuerte cuanto más cargado
+      const t = (1 - empuje) / 2.2, G = MOV.golpe, f = 0.75 + 0.6 * cargaSuelta;
+      golpe = empuje <= 0 ? 0 : (t < G.ida ? Math.sin(t / G.ida * Math.PI / 2) : Math.exp(-(t - G.ida) * G.apaga) * Math.cos((t - G.ida) * G.rebote)) * f;
+    } else golpe = Math.sin(Math.PI * Math.pow(1 - empuje, 0.55)) * (empuje > 0 ? 1 : 0);
+    const cc = VIVOS && (gesto === 'puño' || gesto === 'rayo') ? Math.min(1, Math.max(poder || 0, carga || 0) / CARGA_MAX) : 0;
+    cargaVis += (cc - cargaVis) * Math.min(1, dt * 7);
+    respingo = Math.max(0, respingo - dt * 3.2);
+    if (VIVOS) {
+      if (agil.enPiso && !enPisoAntes) hunde = Math.max(hunde, Math.min(1, -vyAntes / 13));
+      enPisoAntes = agil.enPiso; vyAntes = velY; hunde = Math.max(0, hunde - dt * 3.5);
+      const yaw = camara.rotation.y, dyaw = Math.atan2(Math.sin(yaw - yawAntes), Math.cos(yaw - yawAntes)); yawAntes = yaw;
+      giroVel += ((dt ? dyaw / dt : 0) - giroVel) * Math.min(1, dt * 10);
+    }
+    const tiem = MOV.carga.tiembla * cargaVis * cargaVis, rp = respingo * respingo, hd = Math.pow(hunde, 0.7), gp = Math.max(0, golpe);
+    const lag = VIVOS ? Math.max(-MOV.inercia[1], Math.min(MOV.inercia[1], giroVel * MOV.inercia[0])) : 0;
+    const R = MOV.respingo, C = MOV.carga;
+    const exD = VIVOS ? [(Math.sin(ahora * 53) + Math.sin(ahora * 37.3)) * 0.5 * tiem + lag - MOV.golpe.centro * gp,
+      MOV.golpe.sube * gp - C.baja * cargaVis + (Math.sin(ahora * 61.7) + Math.sin(ahora * 29.1)) * 0.5 * tiem + R[0] * rp - MOV.hunde * hd, C.atras * cargaVis + R[1] * rp] : [0, 0, 0];
+    const exDr = VIVOS ? [C.gira * cargaVis - R[2] * rp + 0.12 * hd, 0, 0] : [0, 0, 0];
+    const exI = VIVOS ? [-lag + MOV.golpe.gira * gp, 0.06 * cargaVis + R[0] * rp - MOV.hunde * 0.8 * hd - MOV.golpe.baja * gp, -0.05 * cargaVis + R[1] * rp + MOV.golpe.recoge * gp] : [0, 0, 0];
     const tr = pista * Math.max(0, Math.sin(ahora * 12)), tl = pista * Math.max(0, -Math.sin(ahora * 12));
     const ax = apunte.x - 0.5, ay = apunte.y + bajaMira - 0.5;
     let bx = Math.sin(paso0) * 0.018 * andar, by = Math.abs(Math.cos(paso0)) * 0.026 * andar + Math.sin(ahora * 1.7) * 0.006;
@@ -6864,8 +6908,8 @@ function limpiarCaidos() { caidos.splice(0).forEach(c => { escena.remove(c.e.g);
       else { gx = Math.cos(a) * ax0 * w; gy = Math.sin(a) * ay0 * w; hx = Math.cos(a + d) * ax0 * w; hy = Math.sin(a + d) * ay0 * w; }
       if (elemento === 'aire') { gy = Math.sin(a * 2) * ay0 * w; hy = Math.sin(a * 2 + d) * ay0 * w; }
     }
-    poner(der, actual, [ax * 0.34 + bx + gx - golpe * 0.1 - tr * 0.08, -ay * 0.2 + by + gy + golpe * 0.07 + tr * 0.05 - pista * 0.17, -golpe * 0.34 - tr * 0.32], [-ay * 0.45 - golpe * 0.12 - pista * 0.55, -ax * 0.6, golpe * 0.5]);
-    poner(izq, actualI, [-bx - hx, hy + Math.abs(Math.sin(paso0)) * 0.026 * andar + Math.sin(ahora * 1.7 + 2) * 0.006 - golpe * 0.04 + tl * 0.05 - pista * 0.17, golpe * 0.06 - tl * 0.32], [-pista * 0.55, 0, 0]);
+    poner(der, actual, [ax * 0.34 + bx + gx - golpe * 0.1 - tr * 0.08 + exD[0], -ay * 0.2 + by + gy + golpe * 0.07 + tr * 0.05 - pista * 0.17 + exD[1], -golpe * 0.34 - tr * 0.32 + exD[2]], [-ay * 0.45 - golpe * 0.12 - pista * 0.55 + exDr[0], -ax * 0.6, golpe * 0.5]);
+    poner(izq, actualI, [-bx - hx + exI[0], hy + Math.abs(Math.sin(paso0)) * 0.026 * andar + Math.sin(ahora * 1.7 + 2) * 0.006 - golpe * 0.04 + tl * 0.05 - pista * 0.17 + exI[1], golpe * 0.06 - tl * 0.32 + exI[2]], [-pista * 0.55 - R[2] * rp, 0, 0]);
     // Golpe al piso (púas): las dos manos suben un poco y bajan de golpe, fuera del camino.
     if (golpePiso > 0) { golpePiso = Math.max(0, golpePiso - dt * 1.9); const u = 1 - golpePiso, y = u < 0.16 ? 0.35 * u : 0.056 - 0.5 * Math.sin(Math.min(1, (u - 0.16) / 0.84) * Math.PI) ** 0.6; for (const b of [der, izq]) { b.grupo.position.y += y; b.grupo.rotation.x -= Math.max(0, -y) * 0.9; } }
     if (muestra && ((muestra.t += dt) > muestra.dura || gesto === 'puño' || gesto === 'rayo')) muestra = null;
@@ -6943,7 +6987,8 @@ function limpiarCaidos() { caidos.splice(0).forEach(c => { escena.remove(c.e.g);
   }
 
   // Cuando se lanza algo, el brazo empuja.
-  const conEmpuje = f => function () { empuje = 1; return f.apply(this, arguments); };
+  const conEmpuje = f => function () { empuje = 1; const a0 = arguments[0]; cargaSuelta = Math.min(1, Math.max(typeof a0 === 'number' ? a0 : 0, poder || 0, carga || 0) / CARGA_MAX); return f.apply(this, arguments); };
+  if (VIVOS) { const danioSinRespingo = danioJugador; danioJugador = function () { const v0 = vida, r = danioSinRespingo.apply(this, arguments); if (vida < v0) respingo = Math.min(1, 0.45 + (v0 - vida) / 30); return r; }; }
   lanzarPoder = conEmpuje(lanzarPoder); lanzarAgua = conEmpuje(lanzarAgua); lanzarRocas = conEmpuje(lanzarRocas);
   tirarRayo = conEmpuje(tirarRayo); levantarFuego = conEmpuje(levantarFuego); tirarRemolino = conEmpuje(tirarRemolino);
   tirarTornado = conEmpuje(tirarTornado); levantar = conEmpuje(levantar); estampar = conEmpuje(estampar); montarTornado = conEmpuje(montarTornado); saltoDeAire = conEmpuje(saltoDeAire); lanzarPuas = conEmpuje(lanzarPuas);
@@ -7483,7 +7528,7 @@ const GUERRERO = { alto: 1.8, ojos: 1.7, manos: 0.42, correrAtras: 0.5, fovCorre
 const MANOS_B = {
   // 21/12 (Tomi: "las manos tapan mucho la pantalla"): brazos más chicos, más bajos y abiertos. ?clasico=manos = los de antes.
   k: clasico('manos') ? 0.4 : 0.42, // las manos de primera persona achicadas: así las alcanza el brazo del guerrero
-  corre: clasico('manos') ? [0, 0.035, 0.07] : [0.04, -0.015, 0.07], // corrimiento del objetivo en la cámara (x afuera, y arriba, z atrás)
+  corre: clasico('manos') ? [0, 0.035, 0.07] : [0.025, 0, 0.07], // corrimiento del objetivo en la cámara (x afuera, y arriba, z atrás)
   hombros: [0, -0.2, 0.07],// dónde quedan los hombros (el medio) en la cámara, de pie y quieto
   tam: clasico('manos') ? 1.15 : 0.85, // brazos un poco más grandes que los del cuerpo (de dibujo, como las manos de antes)
   haciaMira: 0.45,
@@ -11842,7 +11887,7 @@ if (!clasico('fluidez')) {
     if (agil.enPiso) chorroUsado = false;
     if (pidioChorro) {
       pidioChorro = false;
-      if (elemento === 'fuego' && !agil.enPiso && agil.sinPiso > 0.12 && !chorroUsado && !window.enMenu && !(typeof hayTrabas === 'function' && hayTrabas())) chorro();
+      if (elemento === 'fuego' && !agil.enPiso && agil.sinPiso > 0.12 && !chorroUsado && !window.enMenu && !(typeof hayTrabas === 'function' && hayTrabas()) && !(window.vueloFuego && window.vueloFuego.reemplazaChorro)) chorro(); // el vuelo de fuego (59-fuego-vuelo.js) lo reemplaza
     }
     const estela = elemento === 'fuego' && esquivando > 0;
     if (estela) {
@@ -12322,7 +12367,7 @@ function armarRafaga(p, k) {
   u.rafaga = r; u.vida = 3;
   rafagasVivas.push(r);
   // la salida: onda de choque en la palma, la onda que va a doblar los árboles y el chorro si la mano queda abierta
-  vibrar({ tipo: 'aro', pos: p.position.clone().addScaledVector(d, 2.2), radio: 1.5 + q, fuerza: 1.3 + q * 0.6, vida: 0.35 });
+  if (!(typeof esE === 'function' && esE())) vibrar({ tipo: 'aro', pos: p.position.clone().addScaledVector(d, 2.2), radio: 1.5 + q, fuerza: 1.3 + q * 0.6, vida: 0.35 });
   ondaDeAire(p.position, d, 0.9 + q * 1.2); // 14/12: más hojas y doblado = la fuerza se ve en lo que mueve
   if (!replicandoAhora() && !(typeof esAjeno === 'function' && esAjeno(p))) empezarChorro(q, d);
   sacudida = Math.max(sacudida, 0.06 + q * 0.08); // corta (09/12i)
@@ -12462,7 +12507,7 @@ function pasoJuntarViento(dt) {
   if (juntando) estela.push({ t: ahora, p: manoLocal() }); else estela.length = 0;
   while (estela.length && ahora - estela[0].t > 0.45) estela.shift();
   // el aire que se aprieta en la palma: no crece, se cierra un poco y aprieta más fuerte cuanto más cargado
-  aprieta.visible = juntando && poder > 0;
+  aprieta.visible = juntando && poder > 0 && !(typeof esE === 'function' && esE()); // E (64-aire-10-golpe.js): el disco de la palma era una burbuja
   if (aprieta.visible) {
     const c = kDe(poder);
     aprieta.position.copy(manoEnMundo()); aprieta.quaternion.copy(camara.quaternion);
@@ -12663,13 +12708,13 @@ window.korraInfo = () => ({ variante: aireVar, nubes: KORRA.nubes, cintas: rafag
 // De atrás (tu vista) el cuerpo se lee como un túnel de vetas que gira, y se abre alrededor de la mira.
 // Momento enorme: la ráfaga a carga llena que pega levanta un TIFÓN (avisa 0,4 s chupando el polvo, columna de 12 m
 // 1,1 s con todo lo cercano girando adentro, revienta y los tira afuera). Recarga propia de 10 s: mientras tanto la
-// carga no llega al máximo. Va como variante D (por defecto) en la K de 59-rafaga.js; ?clasico=aire deja la C.
+// carga no llega al máximo. Va como variante D en la K de 59-rafaga.js; desde el 22/12 la de fábrica es E (64-aire-10-golpe.js) y ?clasico=aire vuelve a D (?clasico=aire-c deja la C).
 const AIRE_D = {
   cuerpo: { radio: 0.55, alfa: 1 },
   bruma: { cada: 0.06, vida: 0.26 },
   tifon: { desde: 0.95, tope: 0.92, aviso: 0.4, dura: 1.1, radio: 7, alto: 12, sube: 5.5, danio: 30, lanza: 11, chupa: 3.2 },
 };
-if (!clasico('aire')) {
+if (!clasico('aire-c')) {
   AIRES.unshift('D'); AIRE_NOMBRE.D = 'Aire D: trazos en espiral (2c)';
   if (!localStorage.aireVar3) aireVar = 'D';
   VARIANTE_AIRE.value = aireVar === 'B' ? 1 : 0;
@@ -12677,7 +12722,7 @@ if (!clasico('aire')) {
 }
 RECARGA.tifon = 8; enfriar.tifon = 0;
 // El aire era el más lento para limpiar oleadas (bot activo 64 s por oleada contra ~30 de los demás): a media carga ya tumba a un corredor.
-if (!clasico('aire')) RAFAGA.danio = [30, 56];
+if (!clasico('aire-c')) RAFAGA.danio = [30, 56];
 const esD = () => aireVar === 'D';
 
 // ---------- Cuerpo: cilindro abierto deformado en el vértice; bandas en hélice que corren, borde blanco ----------
@@ -14430,6 +14475,193 @@ addEventListener('keydown', e => {
 addEventListener('keydown', e => { if (e.code === 'Backspace' && !e.repeat && jugando && !duelo.activo) setTimeout(prepararModo); });
 // Enter en el código = Unirse.
 addEventListener('keydown', e => { if (e.code === 'Enter' && window.enMenu && document.activeElement && document.activeElement.id === 'codigoSala') unirseSala(document.activeElement.value); });
+// --- Aire nuevo (22/12): golpe de aire 'E' (puño junta, palma suelta) ---
+// Tomi: el aire "en ningún momento fue divertido". Idea y medidas: docs/aire/concepts_brief.md y docs/aire/hipotesis-aire.md.
+// Qué cambia contra D (59-rafaga3-2c.js, el de ayer; ?clasico=aire lo vuelve a poner):
+// - Carga por tiempo: llena en ~1 s con el puño quieto (mover la mano la apura); llena no se escapa.
+// - Recarga 0,35 s: se pueden tirar 2-3 por segundo.
+// - Cono cercano: a menos de 9 m y ±35° de la mira pega aunque la ráfaga no pase justo por el pecho (cuando llega el frente).
+// - Dibujo para la primera persona, nada redondo (los aros y el cuerpo de D se leían como burbuja): rayas que salen de la
+//   mano, la onda que acuesta pasto y árboles más fuerte, estela de polvo y hojas en V por el piso a lo largo del camino y
+//   cortes rectos al pegar. El tifón (carga llena) sigue igual.
+// K pasa E → D → C → A → B (la elección queda en localStorage.aireVar4).
+const AIRE_E = {
+  junta: { quieta: 0.12, llena: 0.5, tope: 1.7, escapa: 0, rapido: 3, mitad: 1 },
+  recarga: 0.35,
+  cerca: { largo: 9, cono: 0.61 }, // metros y radianes (35°)
+  danio: [16, 56],
+  estela: { cada: 0.022, abre: [2.5, 6], alto: 2.4, alfa: 0.3 },
+  tifonEspera: 0.7, // con la carga llena en 1 s el tifón salía en cada tiro: hay que sostener el puño lleno este rato más
+};
+// La carga se frena en el 94 % (sin tifón) hasta que el puño estuvo ahí tifonEspera; recién ahí llega al 100 % y el
+// tiro con q ≥ 0,95 levanta el tifón. Así la decisión viaja sola en la carga (el duelo manda k) y el rival ve lo mismo.
+const TOPE_SIN_TIFON = 0.94;
+let aireLleno = 0;
+const pasoCombateSinLlenoE = pasoCombate;
+pasoCombate = dt => {
+  pasoCombateSinLlenoE(dt);
+  if (!esE() || elemento !== 'aire') { aireLleno = 0; return; }
+  const tope = CARGA_MAX * TOPE_SIN_TIFON;
+  if (gesto === 'puño' && poder >= tope - 1e-3) aireLleno += dt;
+  else if (gesto === 'puño' || poder <= 0) aireLleno = 0;
+  if (aireLleno < AIRE_E.tifonEspera && poder > tope) poder = tope;
+};
+const tifonListoE = r => r.q >= AIRE_D.tifon.desde;
+if (typeof textoCargaAire === 'function') {
+  const textoCargaSinE = textoCargaAire;
+  textoCargaAire = v => esE() && elemento === 'aire' && gesto === 'puño' && poder >= CARGA_MAX * TOPE_SIN_TIFON - 1e-3 && enfriar.tifon <= 0
+    ? (aireLleno >= AIRE_E.tifonEspera ? 'Tifón listo: abrí la mano' : 'Sostené para el tifón') : textoCargaSinE(v);
+}
+const esE = () => aireVar === 'E';
+if (!clasico('aire')) {
+  AIRES.unshift('E'); AIRE_NOMBRE.E = 'Aire nuevo: golpe de aire (22/12)';
+  if (!localStorage.aireVar4) aireVar = 'E';
+  VARIANTE_AIRE.value = aireVar === 'B' ? 1 : 0;
+  addEventListener('keydown', e => { if (e.code === 'KeyK' && !e.repeat) localStorage.aireVar4 = aireVar; });
+}
+// Lo de E pisa la tabla común solo mientras E está elegida (así D queda como estaba).
+const JUNTA_SIN_E = { ...RAFAGA.junta }, DANIO_SIN_E = RAFAGA.danio.slice(), RECARGA_SIN_E = RECARGA.rafaga;
+let conE = null;
+function aplicarE() {
+  const e = esE(); if (e === conE) return; conE = e;
+  Object.assign(RAFAGA.junta, e ? AIRE_E.junta : JUNTA_SIN_E);
+  RAFAGA.danio = (e ? AIRE_E.danio : DANIO_SIN_E).slice();
+  RECARGA.rafaga = e ? AIRE_E.recarga : RECARGA_SIN_E;
+}
+aplicarE();
+
+// ---------- La sábana: el viento que corre pegado al piso ----------
+// De atrás del hombro lo que mejor se lee es el piso: una franja de vetas translúcidas que corre hacia el blanco y se
+// abre como un abanico (referencia: el ventarrón de 10:40 del video). Plano sobre el piso, debajo del camino.
+const geoSabana = new THREE.PlaneGeometry(1, 1, 1, 1).rotateX(-Math.PI / 2).translate(0, 0, -0.5); // x = ancho, z: 0 → -1 = largo
+function matSabana() {
+  return new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    uniforms: { uT: tiempo, uL: { value: 1 }, uW: { value: 1 }, uAlfa: { value: 0 }, uSem: { value: Math.random() * 50 } },
+    vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `uniform float uT, uL, uW, uAlfa, uSem; varying vec2 vUv;
+      float hashE(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float ruE(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+        return mix(mix(hashE(i), hashE(i + vec2(1.0, 0.0)), f.x), mix(hashE(i + vec2(0.0, 1.0)), hashE(i + vec2(1.0, 1.0)), f.x), f.y); }
+      void main(){
+        float x = vUv.x - 0.5, s = vUv.y;
+        float borde = smoothstep(0.5, 0.16, abs(x)), cabeza = smoothstep(1.0, 0.8, s), cola = smoothstep(0.0, 0.4, s);
+        vec2 p = vec2(x * uW * 2.6 + uSem, s * uL * 0.22 - uT * 11.0);
+        float v = ruE(p) * 0.65 + ruE(p * vec2(2.2, 1.6) + 7.3) * 0.35;
+        v = smoothstep(0.42, 0.88, v);
+        float a = v * borde * cabeza * cola * uAlfa;
+        gl_FragColor = vec4(mix(vec3(0.40, 0.73, 0.71), vec3(0.96, 1.0, 1.0), 0.72 + 0.28 * v), a);
+      }`,
+  });
+}
+function ponerSabana(r) {
+  const m = new THREE.Mesh(geoSabana, matSabana()); m.frustumCulled = false; m.renderOrder = 3; escena.add(m);
+  r.e.sabana = m;
+}
+// cola y punta del camino, en el piso; se apaga si el camino va alto (tiro para arriba o desde un peñasco)
+function moverSabana(r, op) {
+  const m = r.e.sabana; if (!m) return;
+  const cola = r.colaP, punta = r.puntaP, piso = pisoTotal(punta.x, punta.z, punta.y);
+  const dx = punta.x - cola.x, dz = punta.z - cola.z, L = Math.hypot(dx, dz);
+  const alto = Math.max(0, Math.min(cola.y, punta.y) - piso), bajo = 1 - Math.min(1, Math.max(0, (alto - 1.2) / 1.6));
+  m.visible = L > 0.3 && bajo > 0.02;
+  if (!m.visible) return;
+  m.position.set(cola.x, piso + 0.07, cola.z); m.rotation.set(0, Math.atan2(-dx, -dz), 0);
+  const W = Math.min(6, 1.4 + r.anchoP * 2.4);
+  m.scale.set(W, 1, L);
+  const u = m.material.uniforms; u.uL.value = L; u.uW.value = W; u.uAlfa.value = op * bajo * (0.42 + 0.25 * r.q);
+}
+
+// ---------- Salida ----------
+const armarRafagaSinE = armarRafaga;
+armarRafaga = function (p, k) {
+  armarRafagaSinE.apply(this, arguments);
+  const r = p.userData.rafaga;
+  if (!r || !esE()) return;
+  const o = r.origen, d = r.d, q = r.q;
+  r.e = { estela: 0, cerca: [] };
+  ponerSabana(r);
+  // rayas blancas que salen de la mano abiertas en cono (de atrás se ven correr hacia el blanco)
+  KIT.rayas(Math.round(10 + 16 * q), o.clone().addScaledVector(d, 0.9), { color: 0xf2fffb, vel: 38 + 30 * q, dir: d.clone().multiplyScalar(1.7), abre: 0.28, largo: 2.2 + 3 * q, ancho: 0.028 + 0.015 * q, vida: 0.24, freno: 3, radio: 0.35, alfa: 0.85 });
+  ondaDeAire(o, d, 1.4 + 1.6 * q); // segunda onda junto a la de la base: el pasto y los árboles se acuestan el doble
+  if (replicandoAhora() || (typeof esAjeno === 'function' && esAjeno(p))) return;
+  // cono cercano: anota a quién le llega el frente y cuándo
+  const vel = Math.max(20, p.userData.v.length()), cos = Math.cos(AIRE_E.cerca.cono), h = V();
+  for (const e of enemigos) {
+    if (e.vida <= 0) continue;
+    const c = pecho(e), dist = h.copy(c).sub(o).length();
+    if (dist < 0.1 || dist > AIRE_E.cerca.largo + 4 * q) continue;
+    if (h.normalize().dot(d) < cos) continue;
+    r.e.cerca.push({ e, t: dist / vel });
+  }
+};
+
+// ---------- En vuelo ----------
+const dibujarRafagaSinE = dibujarRafaga;
+dibujarRafaga = function (r, op) {
+  dibujarRafagaSinE.apply(this, arguments);
+  if (!r.e) return;
+  if (r.m) r.m.visible = false; // la cuña de la base, vista de punta, era un óvalo de vidrio
+  moverSabana(r, op);
+};
+const sacarRafagaSinE = sacarRafaga;
+sacarRafaga = function (r) {
+  if (r.e && r.e.sabana) { escena.remove(r.e.sabana); r.e.sabana.material.dispose(); r.e.sabana = null; }
+  sacarRafagaSinE.apply(this, arguments);
+};
+const pasoRafagasSinE = pasoRafagas;
+pasoRafagas = dt => {
+  aplicarE();
+  for (const r of rafagasVivas) if (r.e) pasoE(r, dt);
+  pasoRafagasSinE(dt);
+};
+const _hE = V(), _lE = V();
+function pasoE(r, dt) {
+  // el frente llegó a uno del cono cercano: el mismo golpe que da pasoRafagas a lo largo
+  for (let i = r.e.cerca.length - 1; i >= 0; i--) {
+    const x = r.e.cerca[i]; if (r.t + dt < x.t) continue;
+    r.e.cerca.splice(i, 1);
+    const e = x.e; if (e.vida <= 0 || r.tocados.has(e)) continue;
+    r.tocados.add(e); const c = pecho(e);
+    herir(e, entreR(RAFAGA.danio, r.q), { empuje: c.clone().addScaledVector(r.d, -2.5), fuerza: entreR(RAFAGA.fuerza, r.q), sube: entreR(RAFAGA.sube, r.q) });
+    golpeFuerte(e, c, r); golpeDeRafaga(c, r); vientoContraEnemigo(e, r.d, r.q);
+  }
+  if (!r.p.parent) { // terminó sin pegar: con carga llena el tifón nace donde terminó (como en D)
+    if (!r.tifon && tifonListoE(r)) { r.tifon = true; tifon(r.puntaP.clone(), r.d, typeof esAjeno === 'function' && esAjeno(r.p)); }
+    return;
+  }
+  // estela en V: polvo y hojas que el frente tira a los dos costados del camino, al ras del piso
+  const punta = r.p.position, piso = pisoTotal(punta.x, punta.z, punta.y), E = AIRE_E.estela;
+  if (punta.y - piso > E.alto) return;
+  const adelante = _hE.copy(r.d).setY(0); if (adelante.lengthSq() < 1e-4) return; adelante.normalize();
+  const lado = _lE.set(-adelante.z, 0, adelante.x), rap = r.p.userData.v.length(), cerca = 1 - (punta.y - piso) / E.alto;
+  r.e.estela -= dt;
+  while (r.e.estela <= 0) {
+    r.e.estela += E.cada;
+    for (const s of [-1, 1]) {
+      const pie = V(punta.x, piso + 0.12, punta.z).addScaledVector(lado, s * (0.5 + r.anchoP * 0.6)).addScaledVector(adelante, al(-1.5, 0));
+      const v = lado.clone().multiplyScalar(s * al(E.abre[0], E.abre[1]) * (0.7 + 0.5 * r.q)).addScaledVector(adelante, rap * al(0.12, 0.3)).setY(al(0.4, 1.4));
+      emitir(1, pie, { ...POLVO, tam: al(0.35, 0.75), crece: 1.4, vida: al(0.6, 1.1), alfa: E.alfa * cerca, freno: 2.6, vel: 0.4, radio: 0.3, dir: v });
+      if (Math.random() < 0.35) emitir(1, pie, { color: Math.random() < 0.5 ? 0x8a6a2e : 0x5e6b2a, tam: al(0.06, 0.11), vida: al(0.9, 1.5), alfa: 0.9, freno: 1.1, vel: 0.5, sube: 1.5, g: -2.2, dir: v.clone().multiplyScalar(1.2).setY(al(2, 4)) });
+    }
+  }
+}
+
+// ---------- Al pegar ----------
+const golpeDeRafagaSinE = golpeDeRafaga;
+golpeDeRafaga = function (c, r) {
+  golpeDeRafagaSinE.apply(this, arguments);
+  if (!r.e) return;
+  KIT.golpe({ pos: c, dir: r.d, q: 0.25 + 0.6 * r.q, elem: 'aire', sonido: false, sentir: false, restos: 0.6 });
+  // cortes rectos que salen del golpe (los arcos de D, vistos de frente, eran una diana)
+  KIT.rayas(Math.round(8 + 10 * r.q), c, { color: 0xf6fffc, vel: 22 + 18 * r.q, dir: r.d.clone().multiplyScalar(0.6), abre: 1, largo: 1.6 + 2 * r.q, ancho: 0.035, vida: 0.2, freno: 6, radio: 0.2 });
+  const piso = pisoTotal(c.x, c.z, c.y);
+  if (c.y - piso < 2.2) polvareda(V(c.x, piso, c.z), 1.2 + 1.2 * r.q, Math.round(16 + 20 * r.q), 0.7 + 0.5 * r.q);
+  if (tifonListoE(r) && !r.tifon) { r.tifon = true; tifon(c, r.d, typeof esAjeno === 'function' && esAjeno(r.p)); }
+};
+
+window.aireEInfo = () => ({ variante: aireVar, junta: { ...RAFAGA.junta }, recarga: RECARGA.rafaga, danio: RAFAGA.danio.slice(),
+  vivas: rafagasVivas.filter(r => r.e).map(r => ({ q: +r.q.toFixed(2), tocados: r.tocados.size, cercaPend: r.e.cerca.length })) });
 
 // --- Duelo online: dos personas por código de sala. Diseño: fuente/diseno-duelo.md ---
 // Quien tira decide si pegó: el rival es un enemigo sin IA en tu pantalla y el golpe viaja por la red.
