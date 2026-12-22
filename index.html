@@ -51,7 +51,7 @@
   <div id="barraMitad" style="position:absolute;left:50%;top:0;bottom:0;width:3px;margin-left:-1px;background:#fffc;display:none"></div>
   <div id="barraTexto" style="position:absolute;inset:0;text-align:center;font:bold 13px/22px sans-serif;color:#fff;text-shadow:0 0 4px #000"></div>
 </div>
-<div style="position:fixed;right:8px;bottom:6px;font:12px sans-serif;color:#fff;text-shadow:0 0 3px #000">versión 22/12 15:12 · fuego: volar + ráfaga nueva (cerrar y abrir la mano rápido) · agua: una sola masa viva (palma = latigazo, sostenida = manguera) · aire: medialunas + bola para andar (Shift sostenido) y planeo (Espacio sostenido al caer)</div>
+<div style="position:fixed;right:8px;bottom:6px;font:12px sans-serif;color:#fff;text-shadow:0 0 3px #000">versión 22/12 15:30 · fuego: volar + ráfaga (cerrar y abrir la mano rápido) + rayo nuevo (índice 1 s y abrir la mano) · agua: una sola masa viva (palma = latigazo, sostenida = manguera) · aire: medialunas + bola para andar (Shift sostenido) y planeo (Espacio sostenido al caer)</div>
 <canvas id="cam" width="320" height="240"></canvas>
 <script>
   const estado = document.getElementById('estado');
@@ -2934,6 +2934,7 @@ function pasoRayo(r, dt) {
   return r.t < 0.55;
 }
 function tirarRayo() {
+  if (window.rayoFuego) return window.rayoFuego(); // el rayo nuevo (combate/59-fuego-rayo.js)
   son('rayo');
   lanzarRayo.set(camara.position, direccion());
   const golpe = lanzarRayo.intersectObjects([piso, ...bloques, ...muros.flatMap(m => m.children.length ? m.children : [m]), ...penascos.map(q => q.malla)], false)[0];
@@ -3377,7 +3378,7 @@ function medir(p, w, t) {
 }
 return { medir, estado: estadoMov };
 })();
-let rayoCargado = 0, listoParaApuntar = false, ultimoPuno = 0, vistas = {};
+let rayoCargado = 0, rayoVisto = 0, punoRayo = 0, listoParaApuntar = false, ultimoPuno = 0, vistas = {};
 // Milisegundos sosteniendo el índice para cargar el rayo.
 const CARGA_RAYO = 1000;
 let indiceDesde = 0, rayoTirado = 0;
@@ -3445,13 +3446,14 @@ function movimientosDeFuego(p, w, ahora) {
   // Solo usa posturas que el detector reconoce bien (índice arriba y palma), nada de dedos de punta.
   if (!rayoCargado) {
     if (gesto === 'rayo' && poder === 0 && !llamas && disponible('rayo')) {
-      indiceDesde = indiceDesde || ahora;
-      if (ahora - indiceDesde >= CARGA_RAYO) { rayoCargado = ahora; indiceDesde = 0; son('rayoListo'); destello(30, manoEnMundo(), { color: [1.8, 2.8, 5], tam: 0.07, vel: 3, vida: 0.4, alfa: 1 }); }
-    } else indiceDesde = 0;
+      indiceDesde = indiceDesde || ahora; rayoVisto = ahora;
+      if (ahora - indiceDesde >= CARGA_RAYO) { rayoCargado = ahora; indiceDesde = 0; son('rayoListo'); if (!window.rayoFuego) destello(30, manoEnMundo(), { color: [1.8, 2.8, 5], tam: 0.07, vel: 3, vida: 0.4, alfa: 1 }); }
+    } else if (!(window.rayoFuego && indiceDesde && gesto !== 'puño' && gesto !== 'palma' && ahora - rayoVisto < 200)) indiceDesde = 0; // una lectura dudosa no borra la carga
   }
   if (rayoCargado) {
+    if (gesto !== 'puño') punoRayo = 0; else punoRayo = punoRayo || ahora; // al abrir la mano a veces se lee un puño un instante: cancela solo si lo sostenés
     if (gesto === 'palma' || gesto === 'escudo') { lanzaListo = false; tirarRayo(); recargar('rayo'); reiniciarMovimientos(); rayoTirado = ahora; }
-    else if (gesto === 'puño' || ahora - rayoCargado > 6000) reiniciarMovimientos();
+    else if ((punoRayo && ahora - punoRayo >= (window.rayoFuego ? 250 : 0)) || ahora - rayoCargado > 6000) reiniciarMovimientos();
     return;
   }
   const abierta = s.dedos === 'palma', guardado = pulgarGuardado(w);
@@ -6976,7 +6978,7 @@ function limpiarCaidos() { caidos.splice(0).forEach(c => { escena.remove(c.e.g);
         emitir(2 + Math.round(k * 3), p, { color: 0xe8fbff, tam: 0.08, vel: 0.3, crece: 0.15, vida: hacia.length() / 14, alfa: 0.95, radio: 0.04, dir: hacia.normalize().multiplyScalar(14) });
       }
     }
-    if (elemento === 'fuego') {
+    if (elemento === 'fuego' && !window.cargandoRayo) {
       // llamitas en los nudillos y en la palma; crecen al cargar
       for (const n of ['d1a', 'd2a', 'd3a', 'd4a']) if (Math.random() < 0.28 + fuerza * 0.5) destello(1, punto(n).addScaledVector(arriba, 0.015 * E), { tam: (0.022 + fuerza * 0.03) * E, vida: 0.28, vel: 0.04 * E, sube: (0.28 + fuerza * 0.3) * E, alfa: 0.4, radio: 0.012 * E });
       if (Math.random() < dt * (3 + fuerza * 16)) destello(1, palma, { ...BRASA, tam: 0.011 * E, vel: 0.35 * E, g: -0.5, vida: 0.7 });
@@ -7268,7 +7270,7 @@ const GUERRERO = { alto: 1.8, ojos: 1.7, manos: 0.42, correrAtras: 0.5, fovCorre
       { clip: 'a_capoeira_lateral', golpe: 0.6, mano: 'RightFoot', cuerpo: 'entero' },
       { clip: 'a_barrida', golpe: 0.87, mano: 'RightFoot', cuerpo: 'entero' },
     ],
-    rayo: [{ clip: 'a_rayo_carga', golpe: 2.0, carga: 1.67, desde: 0.8, mano: 'ambas', cuerpo: 'auto' }],
+    rayo: [{ clip: 'a_rayo_carga', golpe: 2.0, carga: 1.67, desde: 0.8, ...(clasico('rayo') ? { mano: 'ambas' } : { mano: 'Right', demora: 0.09, tiro: { clip: 'a_rayo_una_mano', desde: 0.62, golpe: 0.94, carga: Infinity } }), cuerpo: 'auto' }] // tiro: se carga con las dos manos y se lanza con la derecha (el golpe de a_rayo_carga abre los brazos hacia atrás),
   };
   const DEMORA_MAX = 0.4; // nunca más que esto entre el gesto y el poder: si el golpe del clip viene más tarde, el clip arranca adelantado
   const at = { nombre: null, def: null, accion: null, entero: false, w: 0, fase: null, fn: null, falta: 0, turno: {} };
@@ -7309,6 +7311,10 @@ const GUERRERO = { alto: 1.8, ojos: 1.7, manos: 0.42, correrAtras: 0.5, fovCorre
     // corriendo, la bola sale con patada voladora aunque vinieras cargando con el puño
     const patada = !leve && vel > 7 && agil.enPiso && ATAQUES[nombre].some(d => d.corriendo);
     if (!(at.nombre === nombre && at.fase === 'carga' && !patada) && !empezarAtaque(nombre, leve ? Math.min(vel, 6.9) : vel)) { fn(); return; }
+    if (at.def.tiro) { // otro clip para lanzar, fundido con el de la carga
+      const b = accionDe(at.def.tiro.clip, at.entero);
+      if (b) { b.reset(); b.play(); b.time = at.def.tiro.desde; at.accion.crossFadeTo(b, 0.06, false); at.accion = b; at.def = { ...at.def, ...at.def.tiro, tiro: null }; }
+    }
     const d = at.def, a = at.accion;
     a.timeScale = 1;
     if (d.golpe - a.time > DEMORA_MAX) a.time = d.golpe - DEMORA_MAX;
@@ -7843,7 +7849,7 @@ window.sinCamara = sinCamara;
     if (!rayoCargado) {
       if (gesto === 'rayo' && poder === 0 && !llamas && disponible('rayo')) {
         sinCamara.rayoDesde = sinCamara.rayoDesde || ahora; indiceDesde = sinCamara.rayoDesde;
-        if (ahora - sinCamara.rayoDesde >= CARGA_RAYO) { rayoCargado = ahora; sinCamara.rayoDesde = 0; indiceDesde = 0; son('rayoListo'); destello(30, manoEnMundo(), { color: [1.8, 2.8, 5], tam: 0.07, vel: 3, vida: 0.4, alfa: 1 }); }
+        if (ahora - sinCamara.rayoDesde >= CARGA_RAYO) { rayoCargado = ahora; sinCamara.rayoDesde = 0; indiceDesde = 0; son('rayoListo'); if (!window.rayoFuego) destello(30, manoEnMundo(), { color: [1.8, 2.8, 5], tam: 0.07, vel: 3, vida: 0.4, alfa: 1 }); }
       } else if (sinCamara.rayoDesde) { sinCamara.rayoDesde = 0; indiceDesde = 0; }
     } else {
       if (x) { tirarRayo(); recargar('rayo'); reiniciarMovimientos(); rayoTirado = ahora; }
@@ -12822,6 +12828,35 @@ const COMETA = {
   largo: [2.9, 1.7],                   // largo del cuerpo: base + por carga
   bocanada: 1.2, brasa: 2.2            // metros entre bocanadas y entre brasas que quedan atrás
 };
+// A dónde llega: lo primero que hay sobre la línea de la mira (enemigo, piso, peñasco) o 45 m adelante.
+// Duelo: la pose del rival se dibuja 100 ms tarde y el tiro sale en 70: se veía la llama antes que el puñetazo. El golpe viaja
+// con el tiro y su cuerpo lo hace en el acto (70-rival-guerrero.js usa `adelanto` hasta que la pose lo alcanza).
+const golpeParaRed = () => { const a = window.cuerpoGuerrero && window.cuerpoGuerrero.at; return a && a.accion && a.def ? [a.def.clip, a.entero ? 1 : 0, +a.accion.time.toFixed(2)] : 0; };
+function golpeDelRival(g) {
+  const G = duelo.rival && duelo.rival.cuerpoG; if (!G || !Array.isArray(g) || !Object.hasOwn(G.clipsA, g[0]) || typeof g[2] !== 'number' || !isFinite(g[2])) return;
+  G.adelanto = { a: [g[0], g[1] ? 1 : 0, Math.max(0, g[2])], t0: performance.now() };
+}
+function puntoDeMiraFuego(mano, vel) { // vel: m/s del tiro para anticipar (0 = llega al instante)
+  const d = direccion().normalize(), v = window.vistaInfo && window.vistaInfo(), ojo = v && v.cuerpo && !/primera/i.test(v.vista) ? mano : camara.position, // en tercera, direccion() ya sale de la mano
+     q = V();
+  let t = 45, blanco = null;
+  for (const e of enemigos) {
+    if (e.vida <= 0) continue;
+    const rel = pecho(e).sub(ojo), s = rel.dot(d);
+    if (s > 1 && s < t && rel.lengthSq() - s * s < 0.85 * e.T.esc * e.T.esc) { t = s; blanco = e; }
+  }
+  for (let s = 2; s < t; s += 0.7) { q.copy(ojo).addScaledVector(d, s); if (q.y < pisoTotal(q.x, q.z, q.y + 0.5) + 0.1 || enPenasco(q, 0.1)) { t = s; blanco = null; break; } }
+  q.copy(ojo).addScaledVector(d, blanco ? t : Math.max(4, t));
+  // La mira toca a un enemigo: el tiro va al cuerpo. En tercera persona la línea de la mira le pasa por el hombro y el tiro
+  // salía a ese punto: rozaba o seguía de largo. Si camina, apunta un poco adelante (a una persona no: eso lo pone cada uno).
+  if (blanco) {
+    const c = pecho(blanco), libre = 0.25 * blanco.T.esc, lejos = q.distanceTo(c);
+    if (lejos > libre) q.lerp(c, 1 - libre / lejos);
+    if (vel && blanco.pasoF && !blanco.rival) q.addScaledVector(blanco.pasoF, 0.85 * mano.distanceTo(q) / vel);
+  }
+  q.blanco = blanco;
+  return q;
+}
 if (!clasico('cometa')) {
   RECARGA.bola = COMETA.recarga;
   const radioCometa = k => 0.26 + 0.13 * k + 0.07 * k * k;
@@ -12943,33 +12978,13 @@ if (!clasico('cometa')) {
   // ---------- El tiro ----------
   let planes = [], planAjeno = null, lados = 0, ultimoTiroF = -99, racha = 0;
   const esNumero = n => typeof n === 'number' && isFinite(n);
-  // A dónde llega: lo primero que hay sobre la línea de la mira (enemigo, piso, peñasco) o 45 m adelante.
-  function puntoDeMira(mano) {
-    const d = direccion().normalize(), v = window.vistaInfo && window.vistaInfo(), ojo = v && v.cuerpo && !/primera/i.test(v.vista) ? mano : camara.position, // en tercera, direccion() ya sale de la mano
-       q = V();
-    let t = 45, blanco = null;
-    for (const e of enemigos) {
-      if (e.vida <= 0) continue;
-      const rel = pecho(e).sub(ojo), s = rel.dot(d);
-      if (s > 1 && s < t && rel.lengthSq() - s * s < 0.85 * e.T.esc * e.T.esc) { t = s; blanco = e; }
-    }
-    for (let s = 2; s < t; s += 0.7) { q.copy(ojo).addScaledVector(d, s); if (q.y < pisoTotal(q.x, q.z, q.y + 0.5) + 0.1 || enPenasco(q, 0.1)) { t = s; blanco = null; break; } }
-    q.copy(ojo).addScaledVector(d, blanco ? t : Math.max(4, t));
-    // La mira toca a un enemigo: el tiro va al cuerpo. En tercera persona la línea de la mira le pasa por el hombro y el tiro
-    // salía a ese punto: rozaba o seguía de largo. Si camina, apunta un poco adelante (a una persona no: eso lo pone cada uno).
-    if (blanco) {
-      const c = pecho(blanco), libre = 0.25 * blanco.T.esc, lejos = q.distanceTo(c);
-      if (lejos > libre) q.lerp(c, 1 - libre / lejos);
-      if (blanco.pasoF && !blanco.rival) q.addScaledVector(blanco.pasoF, 0.85 * mano.distanceTo(q) / COMETA.vel[0]);
-    }
-    return q;
-  }
   window.tiroFuego = kReal => {
     const ajeno = replicandoAhora(), plan = (ajeno ? planAjeno : planes.shift()) || {}, k = Math.max(COMETA.minimo, kReal);
     const A = manoEnMundo();
     let fin;
-    if (ajeno && Array.isArray(plan.fin) && plan.fin.length === 3 && plan.fin.every(esNumero)) fin = V().fromArray(plan.fin); else fin = puntoDeMira(A);
-    if (!ajeno) { plan.fin = fin.toArray().map(n => +n.toFixed(2)); plan.lado = lados++ % 2 ? 1 : -1; plan.giro = +al(-0.35, 0.6).toFixed(2); }
+    if (ajeno && Array.isArray(plan.fin) && plan.fin.length === 3 && plan.fin.every(esNumero)) fin = V().fromArray(plan.fin); else fin = puntoDeMiraFuego(A, COMETA.vel[0]);
+    if (ajeno) golpeDelRival(plan.g);
+    if (!ajeno) { plan.g = golpeParaRed(); plan.fin = fin.toArray().map(n => +n.toFixed(2)); plan.lado = lados++ % 2 ? 1 : -1; plan.giro = +al(-0.35, 0.6).toFixed(2); }
     const D = fin.clone().sub(A), dist = Math.max(2, D.length()); D.normalize();
     const vel = COMETA.vel[0] + (COMETA.vel[1] - COMETA.vel[0]) * k / CARGA_MAX;
     const p = new THREE.Mesh(bola, matFuego); p.visible = false; p.scale.setScalar(radioBola(k));
@@ -13063,6 +13078,223 @@ if (!clasico('cometa')) {
   reiniciarCombate = function () { pileta.forEach(soltarCometa); planes = []; racha = 0; clicEn = -99; return reiniciarSinCometa.apply(this, arguments); };
   AYUDAS.fuego = AYUDAS.fuego.replace('Puño: cargar bola de fuego (cuanto más, más grande y destructiva) · abrir la mano: tirarla', 'Cerrar y abrir la mano: ráfaga de fuego, tan seguido como quieras · puño sostenido: la carga (más grande y destructiva)');
   window.cometaInfo = () => ({ vivos: pileta.filter(c => c.vivo).length, racha, tiros: lados, planes: planes.length, ultimo: +ultimoTiroF.toFixed(2) });
+}
+// --- Fuego: el rayo (22/12, Tomi: "carga en el lugar equivocado y la animación tampoco está tan bien"). ---
+// Antes la carga flotaba entre las dos manos, a casi un metro del cuerpo, y el disparo tardaba 0,4 s. Ahora la electricidad
+// vive en los dedos que se ven (primera y tercera persona), salta de una mano a la otra y corre por el brazo; al abrir la mano
+// sale en 0,09 s, corre hasta el blanco, pega en pulsos y se apaga. Todo son cintas en una sola malla fija: antes se creaban y
+// tiraban unos 40 tubos cada 0,04 s. El gesto no cambió (índice 1 s, palma dispara, puño cancela).
+// ?clasico=rayo vuelve al de antes.
+const RAYO = {
+  alcance: 45, dano: 60, zona: 2.4, aturde: 1.4, fuerza: 5,
+  llega: 0.05,                                   // s que tarda la punta en llegar al blanco
+  pulsos: [0.05, 0.14, 0.22, 0.3], dura: 0.62,   // cada pulso cambia la forma
+  quiebre: 0.085, ancho: 0.42,                     // desvío del zigzag (fracción del largo) y ancho con halo (m)
+  electrizado: 0.9                               // s con arcos encima del golpeado y por el piso
+};
+// Cintas que miran a la cámara: todas las líneas de un cuadro en un solo dibujo. `linea(puntos, ancho, fuerza, hasta)`.
+function crearCintasRayo(maximo = 1800) {
+  const pos = new Float32Array(maximo * 6), eje = new Float32Array(maximo * 6), dato = new Float32Array(maximo * 6), idx = new Uint32Array(maximo * 6);
+  const geo = new THREE.BufferGeometry(), A = (a, n) => { const b = new THREE.BufferAttribute(a, n); b.setUsage(THREE.DynamicDrawUsage); return b; };
+  geo.setAttribute('position', A(pos, 3)); geo.setAttribute('eje', A(eje, 3)); geo.setAttribute('dato', A(dato, 3)); geo.setIndex(A(idx, 1));
+  const mat = new THREE.ShaderMaterial({
+    transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, blendEquation: THREE.AddEquation,
+    vertexShader: `attribute vec3 eje, dato; varying float vL, vF;
+      void main(){ vec4 m = modelViewMatrix * vec4(position, 1.0); vec3 e = mat3(modelViewMatrix) * eje; float d = max(-m.z, 0.05);
+        vec2 n = vec2(-e.y, e.x); float l = length(n); n = l > 1e-5 ? n / l : vec2(1.0, 0.0);
+        float w = min(dato.y, d * 0.1); // pegada a la cámara no puede tapar la pantalla
+        m.xy += n * dato.x * w * 0.5; m.xyz *= 1.0 - min(0.12, 0.05 * d) / max(length(m.xyz), 0.1); // un poco adelante: no se hunde en la mano
+        vL = dato.x; vF = dato.z; gl_Position = projectionMatrix * m; }`,
+    fragmentShader: `varying float vL, vF;
+      void main(){ float t = clamp(abs(vL), 0.0, 1.0), f = clamp(vF, 0.0, 2.0), h = (1.0 - t) * (1.0 - t);
+        vec3 c = vec3(0.07, 0.15, 0.95) * h * f + vec3(0.3, 0.12, 0.8) * h * h * f + vec3(2.0, 2.5, 3.8) * smoothstep(0.22, 0.08, t) * f;
+        gl_FragColor = vec4(c, 1.0); }`
+  });
+  const malla = new THREE.Mesh(geo, mat); malla.frustumCulled = false; malla.renderOrder = 21; malla.visible = false; escena.add(malla);
+  let n = 0, q = 0; const e = V();
+  return {
+    malla, empezar() { n = q = 0; },
+    linea(pts, ancho, fuerza, hasta = 1, afina = 0.7) {
+      const total = pts.length, c = Math.max(2, Math.ceil(total * hasta)); if (total < 2 || fuerza <= 0.01 || n + c > maximo) return;
+      for (let i = 0; i < c; i++, n++) {
+        const p = pts[i], a = pts[Math.max(0, i - 1)], b = pts[Math.min(total - 1, i + 1)]; e.copy(b).sub(a);
+        if (!isFinite(p.x + p.y + p.z)) p.set(0, -50, 0);
+        const w = ancho * (1 - afina * i / (total - 1)), k = n * 6;
+        for (let s = 0; s < 2; s++) { const o = k + s * 3; pos[o] = p.x; pos[o + 1] = p.y; pos[o + 2] = p.z; eje[o] = e.x; eje[o + 1] = e.y; eje[o + 2] = e.z; dato[o] = s ? 1 : -1; dato[o + 1] = w; dato[o + 2] = fuerza; }
+        if (i) { const v = n * 2; idx[q++] = v - 2; idx[q++] = v - 1; idx[q++] = v; idx[q++] = v - 1; idx[q++] = v + 1; idx[q++] = v; }
+      }
+    },
+    cerrar() {
+      malla.visible = q > 0; geo.setDrawRange(0, q); if (!q) return;
+      for (const [k, cuantos] of [['position', n * 6], ['eje', n * 6], ['dato', n * 6]]) { const a = geo.attributes[k]; a.clearUpdateRanges(); a.addUpdateRange(0, cuantos); a.needsUpdate = true; }
+      geo.index.clearUpdateRanges(); geo.index.addUpdateRange(0, q); geo.index.needsUpdate = true;
+    }
+  };
+}
+// Huesos de la mano que se está dibujando: la de primera persona o la del guerrero.
+const DEDOS_RAYO = ['Index', 'Middle', 'Ring', 'Pinky'];
+function manoVisibleFuego(lado) {
+  const v = window.vistaInfo && window.vistaInfo(), G = window.guerrero, primera = !v || !v.cuerpo || /primera/i.test(v.vista);
+  if (primera && window.huesoManoVisible && window.huesoManoVisible('mano', lado)) { const h = window.huesoManoVisible; return { mano: h('mano', lado), codo: h('antebrazo', lado), dedos: [1, 2, 3, 4].map(n => h('d' + n + 'c', lado)), escala: 0.55 }; }
+  const H = !primera && G && G.huesos; if (!H || !H[lado + 'Hand']) return null;
+  return manoDeHuesos(H, lado);
+}
+const manoDeHuesos = (H, lado) => ({ mano: H[lado + 'Hand'], codo: H[lado + 'ForeArm'], dedos: DEDOS_RAYO.map(d => H[lado + 'Hand' + d + '3'] || H[lado + 'Hand' + d + '1'] || H[lado + 'Hand']), escala: 1.5 });
+const _pR = b => b.getWorldPosition(V());
+// Electricidad entre dos manos. k: 0-1 cargando, más de 1 lista. `est` guarda las formas entre cuadros.
+function electrizarManos(cintas, est, der, izq, k, dt) {
+  const E = der.escala, punta = _pR(der.dedos[0]);
+  est.t = (est.t ?? 0) - dt;
+  if (est.t <= 0 || !est.lineas) {
+    est.t = 0.045; est.lineas = [];
+    const poner = (a, b, desvio, ancho, f) => est.lineas.push({ a, b, forma: quebrada(V(), V(0, 0, 1), desvio, 4), ancho, f, giro: al(0, 6.283) });
+    const nudo = l => { const r = Math.random(); return r < 0.6 ? l.dedos[Math.floor(Math.random() * 4)] : r < 0.85 ? l.mano : l.codo; };
+    // de los dedos de una mano a los de la otra: es lo que más se ve y dice dónde está la carga
+    for (let i = 0, n = Math.floor(1 + k * 3.2); i < n; i++) if (izq && (k > 0.25 || Math.random() < k * 4)) poner(der.dedos[Math.floor(al(0, 2.4))], izq.dedos[Math.floor(al(0, 3.4))], 0.2, 0.05 + 0.06 * k, 0.5 + 0.5 * k);
+    for (let i = 0, n = Math.round(2 + k * 5); i < n; i++) { const m = i % 3 && izq ? der : izq || der, a = nudo(m), b = nudo(m); if (a !== b) poner(a, b, 0.35, 0.035 + 0.02 * k, 0.55 + 0.35 * k); }
+    if (k > 1) for (let i = 0; i < 2; i++) if (Math.random() < 0.6) { // lista: arcos que se escapan al piso y al aire
+      const s = V(punta.x + al(-1.1, 1.1), 0, punta.z + al(-1.1, 1.1)); s.y = Math.random() < 0.6 ? pisoTotal(s.x, s.z, punta.y) + 0.03 : punta.y + al(-0.2, 0.7);
+      poner(der.dedos[0], s, 0.16, 0.05, 0.6);
+    }
+  }
+  const eje = V(), u = V(), w = V(), z = V(0, 0, 1), Q = new THREE.Quaternion();
+  for (const l of est.lineas) {
+    const a = _pR(l.a), b = l.b.isVector3 ? l.b : _pR(l.b), largo = eje.copy(b).sub(a).length(); if (largo < 0.005) continue;
+    Q.setFromUnitVectors(z, eje.divideScalar(largo));
+    cintas.linea(l.forma.map(p => u.copy(p).multiplyScalar(largo).applyAxisAngle(z, l.giro).applyQuaternion(Q).add(a).clone()), l.ancho * E, l.f * al(0.65, 1), 1, 0.35);
+  }
+  return punta;
+}
+if (!clasico('rayo')) {
+  const cintas = crearCintasRayo(), est = {}, estRival = {}, vivos = []; let cargaRival = 0; let kCarga = 0, planes = [], planAjeno = null, puntaMano = null, escalaMano = 1, avisoListo = false, tiros = 0;
+  const texAzul = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, 'rgba(235,242,255,1)'); g.addColorStop(.18, 'rgba(140,175,255,.65)'); g.addColorStop(.5, 'rgba(70,90,255,.16)'); g.addColorStop(1, 'rgba(40,40,255,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
+  const brillos = Array.from({ length: 3 }, () => { const b = new THREE.Sprite(new THREE.SpriteMaterial({ map: texAzul, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); b.visible = false; b.renderOrder = 22; escena.add(b); return b; });
+  const brillar = (i, p, tam, a) => { const b = brillos[i]; b.visible = a > 0.01; if (b.visible) { b.position.copy(p); b.scale.setScalar(tam); b.material.opacity = a; } };
+
+  // La carga la pide 70-gestos-poderes.js cada cuadro; se dibuja después de animar la mano (window.pasoBrazos).
+  pasoChispasMano = function (dt, mano, k) {
+    kCarga = mano ? Math.max(0, k) : 0; window.cargandoRayo = kCarga > 0;
+    if (kCarga > 0) { luzRayo.position.copy(puntaMano || mano); luzRayo.intensity = (2 + k * 10) * (escalaMano < 1 ? 0.12 : 1) * (Math.random() < 0.25 ? 0.35 : 1); }
+    if (kCarga <= 1) avisoListo = false;
+  };
+
+  window.rayoFuego = () => {
+    const ajeno = replicandoAhora(), plan = (ajeno ? planAjeno : planes.shift()) || {};
+    const m = ajeno ? null : manoVisibleFuego('Right'), A = m ? _pR(m.dedos[0]) : manoEnMundo();
+    let fin, blanco = null;
+    if (ajeno && Array.isArray(plan.fin) && plan.fin.length === 3 && plan.fin.every(n => typeof n === 'number' && isFinite(n))) {
+      fin = V().fromArray(plan.fin);
+      if (fin.distanceTo(duelo.yo) < 1.5) fin.copy(duelo.yo).y -= 0.5; // te pega a vos: al pecho, no a los ojos
+    } else {
+      fin = puntoDeMiraFuego(manoEnMundo(), 0); blanco = fin.blanco;
+      // ruinas, muros de tierra y peñascos lo frenan
+      const D = fin.clone().sub(A), largo = D.length();
+      lanzarRayo.set(A, D.normalize());
+      const c = lanzarRayo.intersectObjects([...bloques, ...muros.flatMap(q => q.children.length ? q.children : [q]), ...penascos.map(q => q.malla).filter(Boolean)], false)[0];
+      if (c && c.distance < largo - 0.4) { fin = c.point.clone(); blanco = null; }
+    }
+    if (ajeno) golpeDelRival(plan.g);
+    if (!ajeno) { plan.g = golpeParaRed(); plan.fin = fin.toArray().map(n => +n.toFixed(2)); herirZona(fin, RAYO.zona, RAYO.dano, { aturdir: RAYO.aturde, fuerza: RAYO.fuerza }); }
+    son('rayo');
+    const r = { inicio: A.clone(), fin: fin.clone(), blanco, ajeno, t: 0, pulso: -1, golpe: false, mallas: [], lineas: null, arcos: null, cambio: 0, sube: Math.min(1.3, A.distanceTo(fin) * 0.05) * al(0.6, 1.2), costado: Math.min(1.2, A.distanceTo(fin) * 0.06) * al(0.5, 1) * (Math.random() < 0.5 ? -1 : 1) };
+    rayos.push(r); vivos.push(r); tiros++;
+    if (!m || m.escala > 1) destello(14, A, { color: [2.5, 3.5, 6], tam: 0.035, vel: 4, vida: 0.25, alfa: 1 });
+    if (!ajeno) { sacudida = Math.max(sacudida, 0.22); fovGolpe = Math.max(fovGolpe, 4); }
+    return r;
+  };
+  window.rayoPlan = { poner: p => { if (planes.length > 2) planes = []; planes.push(p); }, ajeno: p => { planAjeno = p && typeof p === 'object' ? p : null; } };
+
+  function golpear(r) {
+    const f = r.fin, piso = f.y < 0.8, ida = f.clone().sub(r.inicio).normalize();
+    explotar(f, 2.2, 11); quemar(f, 1.6);
+    KIT.rayas(16, f, { color: 0xb9d2ff, brillo: 2.2, vel: 20, dir: ida.clone().multiplyScalar(-0.3), largo: 1.3, ancho: 0.04, vida: 0.2 });
+    KIT.onda(f, { normal: piso ? V(0, 1, 0) : ida, radio: [0.3, f.distanceTo(camara.position) < 2.5 ? 1.3 : 3.2], vida: 0.3, color: 0xaac6ff, alfa: 0.8, grosor: 0.22, brillo: 1.6 });
+    destello(40, f, { color: [1.8, 2.6, 5], tam: 0.05, vel: 12, g: 9, freno: 1.2, vida: 0.6, alfa: 1, radio: 0.3 });
+    emitir(14, f, { color: 0x3a342f, tam: 0.45, crece: 1, vel: 1.4, sube: 2, alfa: 0.4, vida: 1.6 });
+    if (piso) marca(disco, f, 0x0d0a08, 0.85, 1.3, 10);
+    golpeDeLuz(f, 110); luzFuego.color.set(0x9cc4ff); sacudida = Math.max(sacudida, 0.3);
+  }
+  // Forma del rayo: tronco, dos hebras que lo cruzan y ramas que se abren hacia adelante.
+  function formar(r) {
+    const L = r.inicio.distanceTo(r.fin), ida = r.fin.clone().sub(r.inicio).normalize(), S = [];
+    const combar = p => { p.forEach((q, i) => { const c = Math.sin(Math.PI * i / (p.length - 1)); q.y += c * r.sube; q.x -= ida.z * c * r.costado; q.z += ida.x * c * r.costado; }); return p; };
+    const tronco = combar(quebrada(r.inicio, r.fin, L * RAYO.quiebre, 6)); S.push({ p: tronco, w: RAYO.ancho, f: 1.25, a: 0.25, d: 0 });
+    for (let k = 0; k < 2; k++) { const h = combar(quebrada(r.inicio, r.fin, L * RAYO.quiebre, 6)); h.forEach((q, i) => q.lerp(tronco[i], 0.62)); S.push({ p: h, w: RAYO.ancho * 0.45, f: 0.6, a: 0.3, d: 0 }); }
+    for (let k = 0; k < 8; k++) {
+      const i = Math.floor(al(0.12, 0.92) * (tronco.length - 1)), p = tronco[i], v = ida.clone().multiplyScalar(al(0.4, 1.1)).add(V().randomDirection().multiplyScalar(0.8)).normalize();
+      const rama = quebrada(p, p.clone().addScaledVector(v, Math.min(4, L * al(0.08, 0.22))), L * 0.03, 4); S.push({ p: rama, w: RAYO.ancho * 0.36, f: 0.7, a: 0.9, d: i / tronco.length });
+      if (k % 2) { const q = rama[Math.floor(al(5, 12))]; S.push({ p: quebrada(q, q.clone().addScaledVector(v.clone().add(V().randomDirection().multiplyScalar(0.8)).normalize(), L * 0.05), L * 0.01, 3), w: RAYO.ancho * 0.2, f: 0.5, a: 0.9, d: i / tronco.length }); }
+    }
+    return S;
+  }
+  // 70-gestos-poderes.js lleva la lista `rayos` y llama a esto; acá se anima y se dibuja con las cintas.
+  pasoRayo = function (r, dt) {
+    r.t += dt;
+    if (!r.golpe && r.t >= RAYO.llega * 0.8) { r.golpe = true; golpear(r); }
+    if (r.blanco && r.blanco.vida > 0 && r.t < 0.3) r.fin.lerp(pecho(r.blanco), 0.5);
+    const n = RAYO.pulsos.filter(p => r.t >= p).length; if (n !== r.pulso) { r.pulso = n; r.lineas = null; r.enPulso = r.t; if (n && n < 3) sacudida = Math.max(sacudida, 0.14); }
+    if ((r.cambio -= dt) <= 0) { r.cambio = 0.05; r.arcos = null; }
+    const fin = r.t >= RAYO.dura, vive = r.t < RAYO.dura + RAYO.electrizado;
+    r.b = fin ? 0 : r.t < RAYO.pulsos[3] ? 0.45 + 0.75 * Math.exp(-(r.t - (r.enPulso || 0)) * 22) : 0.75 * Math.pow(1 - (r.t - RAYO.pulsos[3]) / (RAYO.dura - RAYO.pulsos[3]), 1.6);
+    if (n === 1 && r.t - r.enPulso < 0.03 && (!r.ajeno || r.fin.distanceTo(camara.position) < 3)) flashRayo.style.opacity = '0.2'; // un solo fogonazo: tres seguidos molestaban a la vista
+    luzRayo.position.copy(r.inicio).lerp(r.fin, 0.6).y += 0.8; luzRayo.intensity = Math.max(luzRayo.intensity, 120 * r.b);
+    if (!vive) vivos.splice(vivos.indexOf(r), 1);
+    return vive;
+  };
+  function dibujarRayoNuevo(r, dt) {
+    if (r.b > 0) {
+      if (!r.ajeno && r.t < 0.35) { const m = manoVisibleFuego('Right'); if (m) { const p = _pR(m.dedos[0]); if (p.distanceTo(r.inicio) > 0.02) { const d = p.clone().sub(r.inicio); r.inicio.copy(p); if (r.lineas) for (const l of r.lineas) if (!l.d) l.p.forEach((q, i) => q.addScaledVector(d, 1 - i / (l.p.length - 1))); } } }
+      if (!r.lineas) r.lineas = formar(r);
+      const hasta = Math.min(1, 0.25 + r.t / RAYO.llega), apaga = r.t > RAYO.pulsos[3];
+      for (const l of r.lineas) {
+        if (l.d >= hasta || (apaga && l.d && r.b < 0.35)) continue;
+        for (const q of l.p) if (dt > 0) { q.x += al(-1, 1) * dt * 0.8; q.y += al(-1, 1) * dt * 0.8; q.z += al(-1, 1) * dt * 0.8; } // vive entre pulso y pulso
+        cintas.linea(l.p, l.w * (0.55 + 0.6 * r.b), l.f * r.b, l.d ? 1 : hasta, l.a);
+      }
+      brillar(1, r.fin, (r.ajeno && r.fin.distanceTo(camara.position) < 1.5 ? 0.5 : 1.5) * (0.5 + r.b), r.golpe ? Math.min(0.8, r.b * 0.8) : 0); if (!r.ajeno) brillar(2, r.inicio, escalaMano < 1 ? 0.22 : 0.6, Math.min(0.8, r.b));
+    } else { brillar(1, r.fin, 1, 0); brillar(2, r.inicio, 1, 0); }
+    if (!r.golpe) return;
+    // Electricidad que corre por el piso y encima del golpeado.
+    const q = Math.max(0, 1 - r.t / (RAYO.dura + RAYO.electrizado));
+    if (!r.arcos) {
+      r.arcos = []; const e = r.blanco && r.blanco.g.parent ? r.blanco : null, base = e ? e.g.position : r.fin, y0 = pisoTotal(base.x, base.z, base.y + 0.3);
+      if (r.fin.y - y0 < 2.6) for (let k = 0; k < 2 + 5 * q; k++) {
+        const a = al(0, 6.283), d0 = al(0, 0.5), d1 = d0 + al(0.7, 1 + 2 * q), c = Math.cos(a), s = Math.sin(a);
+        const p = quebrada(V(base.x + c * d0, 0, base.z + s * d0), V(base.x + c * d1, 0, base.z + s * d1), 0.3, 3); p.forEach(v => { v.y = y0 + 0.04 + Math.random() * 0.12; }); r.arcos.push({ p, w: 0.09, f: 0.8 });
+      }
+      if (e) { const c = pecho(e), T = e.T.esc; for (let k = 0; k < 2 + 4 * q; k++) { const o = () => c.clone().add(V(al(-0.42, 0.42) * T, al(-0.9, 0.7) * T, al(-0.42, 0.42) * T)); r.arcos.push({ p: quebrada(o(), o(), 0.16 * T, 3), w: 0.1, f: 1 }); } }
+    }
+    for (const l of r.arcos) cintas.linea(l.p, l.w, l.f * Math.min(1, q * 1.6) * al(0.5, 1), 1, 0.4);
+  }
+  function dibujarTodo(dt) {
+    cintas.empezar(); puntaMano = null;
+    const der = kCarga > 0 && manoVisibleFuego('Right');
+    if (der) {
+      escalaMano = der.escala;
+      puntaMano = electrizarManos(cintas, est, der, manoVisibleFuego('Left'), kCarga, dt);
+      if (kCarga > 1 && !avisoListo) { avisoListo = true; destello(18, puntaMano, { color: [2.5, 3.5, 6], tam: 0.014 * der.escala, vel: 2.4, g: 5, vida: 0.35, alfa: 1 }); } // quedó cargado
+      brillar(0, puntaMano, (0.1 + 0.24 * Math.min(1, kCarga)) * der.escala * al(0.85, 1.2), 0.5 + 0.4 * Math.min(1, kCarga));
+      if (dt > 0 && Math.random() < 0.3 + kCarga * 0.4) destello(1, puntaMano, { color: [2.5, 3.5, 6], tam: 0.014 * der.escala, vel: 1.4 + kCarga, g: 3, vida: 0.22, alfa: 1 });
+    } else { brillar(0, _v0, 1, 0); est.lineas = null; }
+    // El rival que carga (duelo y maestro): lo mismo en las manos de su cuerpo, para poder leerlo y esquivar.
+    const e = duelo.activo && duelo.rival, P = duelo.pose, H = e && e.cuerpoG && e.cuerpoG.huesos, kr = H && H.RightHand && P && P.kc && !P.caido ? Math.min(1.5, +P.kc[1] || 0) : 0;
+    if (kr > 0.02) electrizarManos(cintas, estRival, manoDeHuesos(H, 'Right'), manoDeHuesos(H, 'Left'), kr, dt); else estRival.lineas = null;
+    cargaRival = kr;
+    for (const r of vivos) dibujarRayoNuevo(r, dt);
+    cintas.cerrar();
+  }
+  const _v0 = V();
+  const pasoCombateSinRayo = pasoCombate;
+  pasoCombate = dt => {
+    pasoCombateSinRayo(dt);
+    const pb = window.pasoBrazos;
+    if (typeof pb === 'function' && !pb.conRayo) { const n = d => { pb(d); dibujarTodo(d || 0); }; Object.assign(n, pb); n.conRayo = true; window.pasoBrazos = n; }
+  };
+  const reiniciarSinRayo = reiniciarCombate;
+  reiniciarCombate = function () { vivos.length = 0; rayos.length = 0; planes = []; brillos.forEach(b => { b.visible = false; }); return reiniciarSinRayo.apply(this, arguments); };
+  // Dónde está la carga respecto de la mano que se ve (tiene que dar 0) y qué está vivo.
+  window.rayoInfo = () => { const m = manoVisibleFuego('Right'); return { k: +kCarga.toFixed(2), rival: +cargaRival.toFixed(2), tiros, vivos: vivos.length, separacion: puntaMano && m ? +puntaMano.distanceTo(_pR(m.dedos[0])).toFixed(3) : null, inicio: vivos[0] && vivos[0].inicio.toArray().map(n => +n.toFixed(2)), fin: vivos[0] && vivos[0].fin.toArray().map(n => +n.toFixed(2)) }; };
 }
 // --- Vuelo de fuego (Tomi 21/12): Espacio sostenido = chorros de fuego desde los pies ---
 // Tocar Espacio = el salto de siempre. Sosteniéndolo (0,18 s desde el salto, o apretándolo en el aire) prenden dos
@@ -17207,6 +17439,14 @@ window.bolaRivalInfo = () => !!bolaRival;
     lanzarPoder = (k, tor) => { if (elemento !== 'fuego' || replicando) return lanzarSinPlan(k, tor); const plan = {}; window.cometaPlan.poner(plan); return lanzarPoderConDuelo(k, 0, plan); };
   }
 
+  // Rayo (59-fuego-rayo.js): mismo mecanismo, el plan lleva dónde pega.
+  if (window.rayoPlan) {
+    const rayoBase = LANZAMIENTOS.tirarRayo;
+    LANZAMIENTOS.tirarRayo = plan => { if (replicando) window.rayoPlan.ajeno(plan); return rayoBase(); };
+    const rayoConDuelo = tirarRayo;
+    tirarRayo = () => { if (replicando) return rayoConDuelo(); const plan = {}; window.rayoPlan.poner(plan); return rayoConDuelo(plan); };
+  }
+
   let chorros = null, empuje = 0, prendido = false, avisado = false;
   const est = { incX: 0, incZ: 0, piernas: 0 }, izq = V(), der = V(), base = { G: null, p: V(), q: new THREE.Quaternion() };
   const aviso = document.createElement('div');
@@ -17438,7 +17678,11 @@ if (tOn > 0.5) {
     }
 
     // Ataque espejado: se arranca/corta antes de la locomoción (parar una acción devuelve los huesos a como estaban).
-    const a = W.a;
+    let a = W.a;
+    if (G.adelanto) { // el tiro llegó antes que su pose: el golpe se ve junto con la llama (59-fuego-cometa.js)
+      const d = G.adelanto, s = ahora - d.t0;
+      if (s > 300 || (a && a[0] === d.a[0] && a[2] >= d.a[2])) G.adelanto = null; else a = [...d.a, Math.min(1, 0.4 + s / 60)];
+    }
     if (!a || !a[0] || G.atClip !== a[0] || G.atEntero !== a[1]) {
       if (G.at) { G.at.stop(); G.at = null; G.atClip = null; }
       if (a && a[0]) {
@@ -17524,7 +17768,7 @@ if (tOn > 0.5) {
     if (!e.brillo || e.brilloEl !== el) { if (e.brillo) { escena.remove(e.brillo); e.brillo.material.dispose(); } e.brillo = brillo(el); e.brilloEl = el; }
     // cuánto se nota: bola/ráfaga 0-3, roca 0-1+, agua 0-3, rayo 0-1,5
     const k = Math.max(pod / 2, ray, car, el === 'agua' ? ag / CARGA_MAX * 0.6 : 0);
-    const b = e.brillo, ver = k > 0.04 && !P.caido;
+    const b = e.brillo, ver = k > 0.04 && !P.caido && !(ray > 0 && window.rayoFuego); // el rayo lo dibuja 59-fuego-rayo.js en sus manos
     b.visible = ver; if (!ver) return;
     e.tBrillo = (e.tBrillo || 0) + dt;
     const pulso = 1 + Math.sin(e.tBrillo * (ray >= 1.5 ? 22 : 9)) * (ray > 0 ? 0.18 : 0.08);
