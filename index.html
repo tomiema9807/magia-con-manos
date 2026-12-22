@@ -51,7 +51,7 @@
   <div id="barraMitad" style="position:absolute;left:50%;top:0;bottom:0;width:3px;margin-left:-1px;background:#fffc;display:none"></div>
   <div id="barraTexto" style="position:absolute;inset:0;text-align:center;font:bold 13px/22px sans-serif;color:#fff;text-shadow:0 0 4px #000"></div>
 </div>
-<div style="position:fixed;right:8px;bottom:6px;font:12px sans-serif;color:#fff;text-shadow:0 0 3px #000">versión 22/12 14:40 · fuego: volar + ráfaga nueva (cerrar y abrir la mano rápido) · agua: una sola masa viva (palma = latigazo, sostenida = manguera) · aire: medialunas de viento (3 toques = remate; puño lleno = taladro)</div>
+<div style="position:fixed;right:8px;bottom:6px;font:12px sans-serif;color:#fff;text-shadow:0 0 3px #000">versión 22/12 15:12 · fuego: volar + ráfaga nueva (cerrar y abrir la mano rápido) · agua: una sola masa viva (palma = latigazo, sostenida = manguera) · aire: medialunas + bola para andar (Shift sostenido) y planeo (Espacio sostenido al caer)</div>
 <canvas id="cam" width="320" height="240"></canvas>
 <script>
   const estado = document.getElementById('estado');
@@ -7223,7 +7223,8 @@ const GUERRERO = { alto: 1.8, ojos: 1.7, manos: 0.42, correrAtras: 0.5, fovCorre
     const yaw = camara.rotation.y;
     // pies: en el piso, el piso real (el derribo baja la vista, no el cuerpo)
     const pisoAca = pisoTotal(camara.position.x, camara.position.z, camara.position.y - GUERRERO.ojos);
-    g.pies = agil.enPiso ? pisoAca : camara.position.y - GUERRERO.ojos;
+    g.pies = agil.enPiso ? pisoAca + (window.alzaPies || 0) : // alzaPies: parado arriba de la bola de aire (64-aire-20)
+      camara.position.y - GUERRERO.ojos;
     g.raiz.position.set(camara.position.x, g.pies, camara.position.z);
     g.raiz.rotation.y = yaw;
     g.raiz.visible = tercera();
@@ -7241,7 +7242,7 @@ const GUERRERO = { alto: 1.8, ojos: 1.7, manos: 0.42, correrAtras: 0.5, fovCorre
 
     // Locomoción: pesos por dirección de la velocidad en tu marco.
     const f = V(-Math.sin(yaw), 0, -Math.cos(yaw)), d = V(Math.cos(yaw), 0, -Math.sin(yaw));
-    const vel = pesarLoco(g, velPiso.dot(f), velPiso.dot(d), dt);
+    const vel = pesarLoco(g, window.alzaPies ? 0 : velPiso.dot(f), window.alzaPies ? 0 : velPiso.dot(d), dt);
     g.mixer.update(dt);
     pasoAtaque(dt, vel);
     g.raiz.updateMatrixWorld(true);
@@ -16328,6 +16329,262 @@ if (window.pasoBrazos) {
     for (const m of anillosBrazo) m.visible = false;
   };
 }
+// --- Andar en aire (22/12): bola de viento (Aang) y planeo ---
+// Bola: Shift apretado esquiva como siempre; si lo seguís sosteniendo 0,25 s te subís a la bola y seguís con ese envión.
+//   Vas parado arriba de verdad (0,85 m más alto: se pisa piso + alza), a 15 m/s, sin pasos ni balanceo, y la vista se
+//   inclina en las curvas. Chocar a alguien yendo rápido lo manda a volar. Espacio salta más alto. Dura mientras
+//   sostengas Shift; te caés si te pegan fuerte.
+// Planeo: Espacio sostenido cuando ya venís cayendo. Cae a 2 m/s y avanza a donde mirás; A/D doblan.
+// Que se sienta en primera persona: proa de viento en el piso, hilos a los costados, alas de viento, pasto que se
+// acuesta, campo de visión y sonido que suben con la rapidez.
+// Envuelve pasoAgil por afuera de 59-andar-aire.js y solo toca AGIL con aire (fuego usa AGIL en 59-fuego-vuelo.js).
+// ?clasico=aire o ?clasico=aire-andar lo apagan. Duelo: 69-duelo-aire-andar.js. Dibujo: hojas de 64-aire-12-hoja.js.
+const BOLA = { sostener: 0.25, rapidez: 15, acelera: 7, frena: 2.6, radio: 0.5, pie: 0.85, salto: Math.sqrt(1.5), golpe: 6,
+  envion: 0.8, suelta: 2.5, aire: 1.2, fov: 11, inclina: 0.1,
+  embiste: { desde: 8, cerca: 1.5, danio: 14, fuerza: 15, sube: 6, cada: 0.9, frena: 0.75 } };
+const PLANEO = { sostener: 0.2, cae: 2, avance: 11, gira: 3.2, dura: 3.5, fov: 6, inclina: 0.13 };
+RECARGA.bolaAire = 0.4; enfriar.bolaAire = 0; AVISOS.aire.bolaAire = 'Bola';
+const andaE = () => elemento === 'aire' && !clasico('aire') && !clasico('aire-andar');
+const andarBola = { on: false, t: 0, shiftT: -1, shift: false, envion: 0, salto: false, alza: 0, fov: 0, dibujo: null, golpeados: new Map(), onda: 0, embestidos: 0, puesto: false };
+const planeo = { on: false, usado: false, t: 0, pedido: 0, cada: 0, alas: null, fuerza: 0, onda: 0 };
+let alBolaAire = null; // lo pone el duelo (69)
+let inclinaAire = 0, giroAntes = 0; // rolido de la vista en las curvas
+
+// ---------- dibujo de la bola (también la del rival) ----------
+// Trazos blancos en espiral que corren por la superficie, borde suave y una línea verde agua que los despega del fondo.
+const geoBolaAndar = new THREE.SphereGeometry(BOLA.radio, 36, 24);
+const matBolaAndar = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, side: THREE.FrontSide, uniforms: { tiempo },
+  vertexShader: 'varying vec3 vO, vN, vV; void main(){ vec4 p = modelViewMatrix * vec4(position, 1.0); vO = position; vN = normalMatrix * normal; vV = -p.xyz; gl_Position = projectionMatrix * p; }',
+  fragmentShader: 'uniform float tiempo; varying vec3 vO, vN, vV;\n' + RUIDO_GLSL + `
+    void main(){
+      vec3 n = normalize(vO); float lat = asin(clamp(n.y, -1.0, 1.0)), lon = atan(n.z, n.x);
+      float l2 = lat + 0.22 * sin(lon + tiempo * 2.0), y = (l2 / 3.14159 + 0.5) * 4.6, banda = floor(y), v = fract(y) - 0.5;
+      float u = fract(-lon / 6.28318 + banda * 0.387 + tiempo * (1.9 + 0.35 * mod(banda, 3.0))); // 0 = cabeza del trazo, 1 = cola
+      float ancho = 0.4 * pow(1.0 - u, 0.7) * smoothstep(0.0, 0.05, u), r = ruidoS(n * 3.4 + vec3(0.0, tiempo, banda));
+      float trazo = (1.0 - smoothstep(ancho * 0.6, ancho + 0.03, abs(v + 0.1 * (r - 0.5)))) * smoothstep(0.0, 0.08, ancho) * (1.0 - 0.55 * u);
+      float tinta = (1.0 - smoothstep(ancho, ancho + 0.2, abs(v + 0.14))) * smoothstep(0.02, 0.1, ancho) * (1.0 - u) * (1.0 - trazo);
+      float borde = 1.0 - abs(dot(normalize(vN), normalize(vV))); borde = borde * borde * borde;
+      float polo = smoothstep(1.0, 0.8, abs(n.y)), a = max(max(trazo * 0.92 * polo, tinta * 0.22 * polo), borde * 0.5 + 0.1);
+      vec3 c = mix(vec3(0.66, 0.91, 0.88), vec3(0.97, 1.0, 1.0), clamp(trazo + borde, 0.0, 1.0)); c = mix(c, vec3(0.12, 0.38, 0.4), tinta * (1.0 - trazo) * 0.8);
+      gl_FragColor = vec4(c, a);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`,
+});
+// Una hoja acostada: d hacia dónde avanza (en el plano), R radio, giro (0 = filo para adelante, ±90° = al costado).
+const _mAndar = new THREE.Matrix4(), _xA = V(), _yA = V(), _zA = V();
+function ponerHojaSuelta(m, pos, d, { n = 1, R = 1, arco = 1.12, inc = 0.95, giro = 0, L = 1, gr = 0.3, baja = 0.5, alfa = 1, filo = 0.14, cerca = 1 }) {
+  _zA.copy(d).normalize(); _xA.set(0, 1, 0).cross(_zA); if (_xA.lengthSq() < 1e-4) _xA.set(1, 0, 0); _xA.normalize(); _yA.crossVectors(_zA, _xA);
+  m.quaternion.setFromRotationMatrix(_mAndar.makeBasis(_xA, _yA, _zA)); m.position.copy(pos);
+  const u = m.material.uniforms;
+  u.uN.value = n; u.uEsp.value = n > 1 ? 1 : 0; u.uR.value = R; u.uArco.value = arco; u.uInc.value = inc; u.uGiro.value = giro; u.uL.value = L; u.uTor.value = 0; u.uGr.value = gr;
+  u.uBaja.value = baja; u.uAlfa.value = alfa; u.uFilo.value = filo; u.uEr.value = 0; u.uCerca.value = cerca; m.visible = alfa > 0.01;
+}
+const soltarSuelta = m => { if (m) { m.material.uniforms.uArco.value = HOJA.arco; soltarHoja(m); } }; // las del golpe usan el arco de siempre
+function crearBolaAire() {
+  const g = new THREE.Group(), m = new THREE.Mesh(geoBolaAndar, matBolaAndar); m.renderOrder = 4; g.add(m); g.rotation.z = 0.45; escena.add(g);
+  return { g, proa: pedirHoja(), cada: 0, polvo: 0, t: 0, v: V(0, 0, -1) };
+}
+function quitarBolaAire(d) { if (d) { escena.remove(d.g); soltarSuelta(d.proa); d.proa = null; } }
+// pie: dónde apoya; v: velocidad en el plano; adelante: cuánto se corre la proa (en tu vista va más lejos, si no queda bajo la cámara)
+function animarBolaAire(d, pie, v, dt, enPiso = true, adelante = 0.5) {
+  const rap = Math.hypot(v.x, v.z), k = Math.min(1, rap / BOLA.rapidez); d.t += dt;
+  if (rap > 0.5) { d.v.lerp(_zA.set(v.x / rap, 0, v.z / rap), Math.min(1, dt * 10)); if (d.v.lengthSq() < 0.01) d.v.set(v.x / rap, 0, v.z / rap); d.v.normalize(); }
+  const nace = Math.min(1, d.t / 0.16), rebote = 1 + 0.25 * Math.sin(nace * Math.PI);
+  d.g.position.set(pie.x, pie.y + BOLA.radio * 0.96, pie.z); d.g.scale.set(nace * rebote * (1 + 0.1 * k), nace * (1 - 0.08 * k), nace * rebote * (1 + 0.1 * k));
+  d.g.rotation.y = Math.atan2(-d.v.x, -d.v.z);
+  ponerHojaSuelta(d.proa, V(pie.x, pie.y + 0.16, pie.z).addScaledVector(d.v, adelante + 0.5 * k), d.v,
+    { R: 0.9 + 0.7 * k, inc: 0.12, L: 0.6 + 2.6 * k, gr: 0.22, baja: 0.9, alfa: enPiso ? Math.max(0, k - 0.15) * 1.05 : 0, filo: 0.1 });
+  d.cada -= dt; d.polvo -= dt * (0.3 + k);
+  if (d.cada <= 0) { // hilos que se enroscan y quedan atrás
+    d.cada = 0.05; const c = d.g.position.clone(), l = V(-d.v.z, 0, d.v.x), a0 = al(0, 6.28), sg = Math.random() < 0.5 ? -1 : 1;
+    veta((s, o) => { const r = BOLA.radio * (1 + 0.25 * s), a = a0 + sg * s * 2.4; return o.copy(c).addScaledVector(d.v, -s * 0.9).addScaledVector(l, Math.cos(a) * r).setY(Math.max(pie.y + 0.05, c.y + Math.sin(a) * r)); },
+      { vida: 0.3, vel: 5 + rap * 0.3, largo: 1.1, ancho: 0.018, alfa: 0.7 });
+  }
+  if (d.polvo <= 0 && enPiso && rap > 2) {
+    d.polvo = 0.045; const l = V(-d.v.z, 0, d.v.x);
+    for (const s of [-1, 1]) {
+      const p = V(pie.x, pie.y + 0.12, pie.z).addScaledVector(l, s * 0.35).addScaledVector(d.v, -0.2), h = l.clone().multiplyScalar(s * al(2, 3.6)).addScaledVector(d.v, rap * 0.12);
+      KIT.humo(1, p, { exacto: true, color: 0xd3c39f, tam: [0.14, 0.5 + 0.4 * k], vida: 0.55, vel: 0.3, dir: h, plano: 0.9, freno: 3, sube: 0.3, alfa: 0.6 * k, radio: 0.1, piso: pie.y });
+      if (Math.random() < 0.4) emitir(1, p, { color: [0x8a6a2e, 0x6f8a35, 0x9ab04a][Math.floor(Math.random() * 3)], tam: al(0.05, 0.09), vel: 0.8, g: 5, freno: 1, vida: 1, alfa: 0.95, dir: h.clone().setY(al(2, 4)) });
+    }
+  }
+}
+
+// Hilos quietos en el mundo que te pasan por los costados: de ahí sale la sensación de velocidad.
+function vetasAlCostado(dt, o, cada, alfa) {
+  const rap = Math.hypot(velPiso.x, velPiso.z); if (rap < 5) return;
+  const d = V(velPiso.x / rap, 0, velPiso.z / rap), l = V(-d.z, 0, d.x), k = Math.min(1, rap / BOLA.rapidez);
+  o.cada = Math.min(o.cada, cada) - dt * k;
+  while (o.cada <= 0) {
+    o.cada += cada;
+    const p = camara.position.clone().addScaledVector(d, al(4, 9)).addScaledVector(l, al(1.5, 3.6) * (Math.random() < 0.5 ? -1 : 1)); p.y += al(-1.5, 1.1);
+    veta(caminoRecto(p, d.clone().negate(), 0.03), { vida: al(0.2, 0.3), vel: rap * 0.7, largo: al(1.8, 3.4), ancho: al(0.012, 0.024), alfa: alfa * al(0.6, 1) });
+  }
+}
+const vetasBola = { cada: 0 };
+
+// ---------- subir y bajar ----------
+const bolaTrabada = () => caido || derriboYo || elevacion.elevado || (typeof montura !== 'undefined' && montura) || andarAire.posado || aturdidoYo > 0;
+const piesAhora = () => V(camara.position.x, camara.position.y - 1.7 - andarBola.alza * BOLA.pie, camara.position.z);
+function subirBola() {
+  Object.assign(andarBola, { on: true, t: 0, envion: 0, salto: false, dibujo: crearBolaAire(), onda: 0 }); andarBola.golpeados.clear();
+  esquivando = 0; andarAire.liviano = 0; andarAire.esquiveVisto = false; AGIL.otros = AGIL_BASE.otros;
+  velY = Math.min(velY, 0); agil.propio = true; agil.saltando = false;
+  const p = piesAhora();
+  KIT.humo(8, p.clone().setY(p.y + 0.15), { color: 0xd3c39f, tam: [0.25, 1], vida: 0.6, vel: 4.5, plano: 0.96, freno: 3, sube: 0.2, alfa: 0.65, radio: 0.4, piso: p.y });
+  fovGolpe = Math.max(fovGolpe, 3); son('saltoAire', null, 0.7);
+  if (alBolaAire) alBolaAire(1);
+}
+function bajarBola() {
+  if (!andarBola.on) return;
+  andarBola.on = false; andarBola.envion = BOLA.envion; andarBola.shiftT = -1;
+  const p = piesAhora(); quitarBolaAire(andarBola.dibujo); andarBola.dibujo = null;
+  // la bola se deshace en un soplo
+  KIT.rayas(9, p.clone().setY(p.y + 0.5), { color: 0xf2fffb, vel: 9, plano: 0.6, largo: 0.8, ancho: 0.022, vida: 0.22, freno: 5, radio: 0.4 });
+  recargar('bolaAire');
+  if (alBolaAire) alBolaAire(0);
+}
+// Chocar a alguien yendo rápido lo manda a volar para adelante y al costado.
+function embestir(dt) {
+  const E = BOLA.embiste, rap = Math.hypot(velPiso.x, velPiso.z), B = andarBola;
+  for (const [e, s] of B.golpeados) B.golpeados.set(e, s - dt);
+  if (rap < E.desde) return;
+  const d = V(velPiso.x / rap, 0, velPiso.z / rap), pie = piesAhora();
+  for (const e of enemigos) {
+    if (e.vida <= 0 || (B.golpeados.get(e) || 0) > 0) continue;
+    const a = V(e.g.position.x - pie.x, 0, e.g.position.z - pie.z), dist = a.length();
+    if (dist > E.cerca + 0.3 * e.T.esc || Math.abs(e.g.position.y - pie.y) > 1.8 || a.dot(d) < -0.2) continue;
+    B.golpeados.set(e, E.cada); B.embestidos++;
+    const k = rap / BOLA.rapidez, c = pecho(e), va = d.clone().addScaledVector(a.normalize(), 0.6).normalize();
+    herir(e, E.danio * k, { empuje: c.clone().addScaledVector(va, -2.5), fuerza: E.fuerza * k, sube: E.sube * k });
+    if (!e.rival && e.vida > 0) { derribar(e, 0.7, c.clone().addScaledVector(va, -3)); if (e.derribo) { e.derribo.vueltaVel = 7; e.derribo.vuelta = 0; } }
+    const l = V(-d.z, 0, d.x), R = 1.7;
+    KIT.arco(c.clone().addScaledVector(d, -0.4), { normal: [l, V(0, 1, 0)], radio: [R * 0.7, R], desde: 0.3, barrido: 2.5, grosor: 0.26, vida: 0.24, color: 0xe9fff8, alfa: 1 });
+    KIT.rayas(12, c, { color: 0xf6fffc, vel: 22, dir: d, abre: 1, largo: 1.6, ancho: 0.03, vida: 0.2, freno: 5 });
+    KIT.humo(6, V(c.x, pie.y + 0.2, c.z), { color: 0xd3c39f, tam: [0.35, 1.3], vida: 0.7, vel: 4, dir: d.clone().multiplyScalar(4), plano: 0.95, freno: 3, sube: 0.3, alfa: 0.7, piso: pie.y });
+    KIT.sentir(c, 0.45, d); son('impactoAire', c, 1); son('aplastar', c, 0.5);
+    velPiso.multiplyScalar(E.frena);
+  }
+}
+
+const pasoAgilSinBola = pasoAgil;
+pasoAgil = (dt, piso) => {
+  const activo = andaE(), B = andarBola, P = planeo;
+  if (!activo) { // con otro elemento no se toca nada; al salir del aire se repone una vez
+    if (B.on) bajarBola();
+    if (B.puesto) { B.puesto = false; window.alzaPies = 0; B.alza = 0; B.envion = 0; P.on = false; for (const c of ['correr', 'acelera', 'frena', 'aire']) AGIL[c] = AGIL_BASE[c]; soltarAlas(); inclinaAire = 0; }
+    return pasoAgilSinBola(dt, piso);
+  }
+  B.puesto = true;
+  const enPisoAntes = agil.enPiso || agil.sinPiso < AGIL.coyote, shift = !!teclas.ShiftLeft;
+  if (shift && !B.shift && enPisoAntes) B.shiftT = 0;
+  if (!shift) B.shiftT = -1;
+  B.shift = shift;
+  if (B.shiftT >= 0 && !B.on) {
+    B.shiftT += dt;
+    if (B.shiftT >= BOLA.sostener) {
+      if (disponible('bolaAire') && !bolaTrabada() && camara.position.y - piso < 1.5) subirBola();
+      B.shiftT = -1;
+    }
+  }
+  if (B.on) {
+    B.t += dt;
+    if (!shift || bolaTrabada()) bajarBola();
+    else if (teclas.Space && !agil.espacio && enPisoAntes) { // salto desde la bola: la dejás abajo y seguís con el envión
+      bajarBola(); B.salto = true;
+      agil.espacio = true; agil.pedido = 0; velY = ANDAR_AIRE.agil.salto * BOLA.salto;
+      agil.propio = true; agil.saltando = false; agil.enPiso = false; agil.sinPiso = 1;
+      despegar(0.9); soplarBajoLosPies(0.8);
+    }
+  }
+  B.alza = B.on ? Math.min(1, B.alza + dt * 7) : Math.max(0, B.alza - dt * 9);
+  window.alzaPies = B.on ? suave01(B.alza) * BOLA.pie : 0; // el cuerpo (37-guerrero) también va arriba, quieto
+  const pisoBola = piso + window.alzaPies; // vas parado arriba: el piso es la bola
+
+  const velAntes = velY, yAntes = camara.position.y;
+  pasoAgilSinBola(dt, pisoBola);
+  if (B.on) embestir(dt);
+
+  // ---------- planeo ----------
+  if (agil.enPiso) { P.usado = false; P.pedido = 0; B.salto = false; }
+  const cayendo = !B.on && !agil.enPiso && agil.propio && velY <= 0 && !bolaTrabada() && !(typeof trepa !== 'undefined' && trepa) && !(typeof salta !== 'undefined' && salta);
+  if (P.on) {
+    P.t += dt;
+    if (!cayendo || !teclas.Space || P.t > PLANEO.dura) P.on = false;
+  } else if (cayendo && teclas.Space && !P.usado) {
+    P.pedido += dt;
+    if (P.pedido >= PLANEO.sostener) { P.on = true; P.usado = true; P.t = 0; P.onda = 0; son('saltoAire', null, 0.8); fovGolpe = Math.max(fovGolpe, 3); }
+  } else P.pedido = 0;
+  if (P.on) {
+    velY = velAntes + (-PLANEO.cae - velAntes) * Math.min(1, dt * 12);
+    camara.position.y = Math.max(piso, yAntes + velY * dt);
+    if (esquivando <= 0) {
+      const f = adelanteCam(), lado = (teclas.KeyD ? 1 : 0) - (teclas.KeyA ? 1 : 0), freno = teclas.KeyS ? 0.35 : 1;
+      const quiere = V(f.x - f.z * lado * 0.8, 0, f.z + f.x * lado * 0.8).setLength(PLANEO.avance * freno);
+      velPiso.lerp(quiere, 1 - Math.exp(-PLANEO.gira * dt));
+    }
+  }
+
+  // ---------- cómo se mueve el cuadro que viene (90-bucle.js lee AGIL antes de pasoAgil) ----------
+  B.envion = Math.max(0, B.envion - dt);
+  AGIL.correr = B.on ? BOLA.rapidez : AGIL_BASE.correr;
+  AGIL.acelera = B.on ? BOLA.acelera : B.envion > 0 ? BOLA.suelta : AGIL_BASE.acelera;
+  AGIL.frena = B.on ? BOLA.frena : B.envion > 0 ? BOLA.suelta : AGIL_BASE.frena;
+  AGIL.aire = P.on ? 0 : B.salto ? BOLA.aire : ANDAR_AIRE.agil.aire;
+
+  // ---------- lo que ves y oís ----------
+  const rap = Math.hypot(velPiso.x, velPiso.z), k = Math.min(1, rap / BOLA.rapidez), tercera = !!(window.cuerpoGuerrero && !cuerpoGuerrero.primera());
+  // se inclina hacia donde doblás: por la velocidad de costado y por lo que gira la vista
+  const giro = camara.rotation.y, gv = Math.atan2(Math.sin(giro - giroAntes), Math.cos(giro - giroAntes)) / Math.max(dt, 1e-3); giroAntes = giro;
+  const alLado = (velPiso.x * Math.cos(giro) - velPiso.z * Math.sin(giro)) / BOLA.rapidez, tope = B.on ? BOLA.inclina : P.on ? PLANEO.inclina : 0;
+  const quiereI = Math.max(-tope, Math.min(tope, -alLado * tope * 1.2 + gv * 0.035 * k));
+  inclinaAire += (quiereI - inclinaAire) * Math.min(1, dt * 6);
+  if (B.on || P.on) {
+    // el campo de visión total queda en +fov: se descuenta lo que ya abre la velocidad (90-bucle)
+    const total = B.on ? BOLA.fov * k * k : PLANEO.fov;
+    B.fov += (total - Math.max(0, rap - AGIL.caminar) * 0.8 - B.fov) * Math.min(1, dt * 6);
+    agil.fovAire = B.fov;
+  } else B.fov = agil.fovAire;
+  if (B.on) {
+    agil.vista.set(0, Math.sin(B.t * 5.2) * 0.022 - agil.hundida, 0); // flota: nada de pasos
+    animarBolaAire(B.dibujo, piesAhora(), velPiso, dt, agil.enPiso, tercera ? 0.5 : 4);
+    vetasAlCostado(dt, vetasBola, 0.022, 0.6);
+    B.onda -= dt * k; if (B.onda <= 0 && rap > 5) { B.onda = 0.3; ondaDeAire(piesAhora().addScaledVector(velPiso, -0.05), velPiso.clone().normalize(), 0.9); }
+  }
+  P.fuerza += ((P.on ? 1 : 0) - P.fuerza) * Math.min(1, dt * (P.on ? 9 : 12));
+  if (P.on) {
+    vetasAlCostado(dt, P, 0.014, 0.75);
+    P.onda -= dt; if (P.onda <= 0 && camara.position.y - piso < 6) { P.onda = 0.4; ondaDeAire(V(camara.position.x, 0, camara.position.z), velPiso.clone().normalize(), 0.8); }
+  }
+  if (P.fuerza > 0.03 && tercera) { // en primera persona parecían vidrios a los costados: ahí alcanzan los hilos
+    if (!P.alas) P.alas = [pedirHoja(), pedirHoja()];
+    const f = adelanteCam(), base = camara.position.clone().addScaledVector(f, 0.1); base.y -= 0.35;
+    P.alas.forEach((m, i) => { const s = i ? -1 : 1; ponerHojaSuelta(m, base, f, { R: 1.25 * (0.6 + 0.4 * P.fuerza), arco: 0.8, inc: 1.57, giro: s * (1.75 + 0.06 * Math.sin(P.t * 9 + i)) - inclinaAire * 1.5, L: 1.1 + 1.7 * k, gr: 0.34, baja: 0, alfa: P.fuerza * 0.85, filo: 0.12 }); });
+  } else soltarAlas();
+  if (typeof au !== 'undefined' && au && !mudo) bucle('vientoAndar', B.on || P.on ? 0.1 + 0.5 * k * k : 0, ruidoBlanco, 'bandpass', 380 + 900 * k + 80 * Math.sin(tiempo.value * 7), 0.9);
+};
+function soltarAlas() { if (planeo.alas) { planeo.alas.forEach(soltarSuelta); planeo.alas = null; } }
+
+// La vista se inclina en las curvas (solo al dibujar: la puntería no cambia).
+const dibujarSinInclina = dibujar;
+dibujar = dt => {
+  if (Math.abs(inclinaAire) < 1e-4) return dibujarSinInclina(dt);
+  const z = camara.rotation.z; camara.rotation.z += inclinaAire; dibujarSinInclina(dt); camara.rotation.z = z;
+};
+
+// Si te pegan fuerte te caés de la bola.
+const danioSinBola = danioJugador;
+danioJugador = function (n, desde) {
+  const antes = vida, r = danioSinBola.apply(this, arguments);
+  if (andarBola.on && n >= BOLA.golpe && vida < antes) bajarBola();
+  return r;
+};
+const reiniciarSinBola = reiniciarCombate;
+reiniciarCombate = function () { bajarBola(); planeo.on = false; andarBola.alza = 0; return reiniciarSinBola.apply(this, arguments); };
+
+window.bolaAireInfo = () => ({ bola: andarBola.on, t: +andarBola.t.toFixed(2), recarga: +Math.max(0, enfriar.bolaAire).toFixed(2), planeo: planeo.on, rapidez: +Math.hypot(velPiso.x, velPiso.z).toFixed(2), velY: +velY.toFixed(2), y: +(camara.position.y - 1.7).toFixed(2), fov: +camara.fov.toFixed(1), inclina: +inclinaAire.toFixed(3), embestidos: andarBola.embestidos });
 
 // --- Duelo online: dos personas por código de sala. Diseño: fuente/diseno-duelo.md ---
 // Quien tira decide si pegó: el rival es un enemigo sin IA en tu pantalla y el golpe viaja por la red.
@@ -16896,6 +17153,40 @@ recibir = m => {
     else if (m.k === 'rompe') SAVIA.reventar(m.id, true);
   };
 }
+// --- Duelo: la bola de aire del rival (64-aire-20-andar.js) ---
+// Su posición ya viaja en la pose; acá solo se avisa cuándo sube y baja, para dibujarla bajo sus pies.
+let bolaRival = null;
+alBolaAire = on => { if (duelo.activo) enviar({ t: 'bolaAire', on }); };
+function sacarBolaRival() {
+  if (!bolaRival) return;
+  quitarBolaAire(bolaRival.dibujo); bolaRival = null;
+}
+const recibirSinBola = recibir;
+recibir = m => {
+  if (m && m.t === 'bolaAire') {
+    if (!m.on) sacarBolaRival();
+    else if (!bolaRival && duelo.rival) bolaRival = { dibujo: crearBolaAire(), antes: duelo.rival.g.position.clone() };
+    return;
+  }
+  recibirSinBola(m);
+};
+const pasoCombateSinBolaRival = pasoCombate;
+pasoCombate = dt => {
+  pasoCombateSinBolaRival(dt);
+  if (!bolaRival) return;
+  if (!duelo.activo || !duelo.rival || (duelo.pose && duelo.pose.caido)) return sacarBolaRival();
+  const p = duelo.rival.g.position, v = p.clone().sub(bolaRival.antes).divideScalar(Math.max(dt, 1e-3));
+  bolaRival.antes.copy(p);
+  // La altura de la pose ya incluye la bola (va parado arriba): la bola se apoya BOLA.pie más abajo.
+  const piso = pisoTotal(p.x, p.z, p.y), pie = V(p.x, Math.max(piso, p.y - BOLA.pie), p.z);
+  animarBolaAire(bolaRival.dibujo, pie, v, dt, pie.y - piso < 0.3);
+};
+// Arriba de la bola el rival va parado, no corriendo.
+if (window.cuerpoGuerrero) {
+  const pesarSinBola = cuerpoGuerrero.pesarLoco;
+  cuerpoGuerrero.pesarLoco = (G, vf, vd, dt) => { const q = bolaRival && duelo.rival && duelo.rival.cuerpoG === G ? 0 : 1; return pesarSinBola(G, vf * q, vd * q, dt); };
+}
+window.bolaRivalInfo = () => !!bolaRival;
 // --- Duelo del fuego: el rival ve tu vuelo. El empuje de los chorros viaja en la pose (`vf`, 0-1) junto con la versión
 // del juego (`ver`): si los dos tienen versiones distintas, avisa (un poder que el otro no conoce se perdía sin decir nada).
 {
