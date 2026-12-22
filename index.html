@@ -51,7 +51,7 @@
   <div id="barraMitad" style="position:absolute;left:50%;top:0;bottom:0;width:3px;margin-left:-1px;background:#fffc;display:none"></div>
   <div id="barraTexto" style="position:absolute;inset:0;text-align:center;font:bold 13px/22px sans-serif;color:#fff;text-shadow:0 0 4px #000"></div>
 </div>
-<div style="position:fixed;right:8px;bottom:6px;font:12px sans-serif;color:#fff;text-shadow:0 0 3px #000">versión 22/12 15:54 · fuego: volar + ráfaga (cerrar y abrir la mano rápido) + rayo nuevo (índice 1 s y abrir la mano) + sin congelones · agua: una sola masa viva (palma = latigazo, sostenida = manguera) · aire: medialunas + bola para andar (Shift sostenido) y planeo (Espacio sostenido al caer)</div>
+<div style="position:fixed;right:8px;bottom:6px;font:12px sans-serif;color:#fff;text-shadow:0 0 3px #000">versión 22/12 16:02 · fuego: volar + ráfaga (cerrar y abrir la mano rápido) + rayo nuevo (índice 1 s y abrir la mano) + sin congelones · agua: una sola masa viva (palma = latigazo, sostenida = manguera) · aire: medialunas + bola para andar (Shift sostenido) y planeo (Espacio sostenido al caer)</div>
 <canvas id="cam" width="320" height="240"></canvas>
 <script>
   const estado = document.getElementById('estado');
@@ -12215,6 +12215,9 @@ if (!clasico('agua')) {
         #include <fog_fragment>
       }`,
   });
+  // Muestra escondida: se compila al cargar (59-fuego-precarga.js) y, como queda siempre, la placa no suelta el programa
+  // cuando se seca el último charco (si no, cada charco nuevo lo recompilaba en plena pelea).
+  { const muestra = new THREE.Mesh(geoCharco, matCharco); muestra.visible = false; escena.add(muestra); }
   const radioCharco = vol => 1 + 0.7 * Math.sqrt(Math.max(0, vol));
   const sacarCharco = ch => {
     escena.remove(ch.malla); ch.malla.material.dispose();
