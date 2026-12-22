@@ -51,7 +51,7 @@
   <div id="barraMitad" style="position:absolute;left:50%;top:0;bottom:0;width:3px;margin-left:-1px;background:#fffc;display:none"></div>
   <div id="barraTexto" style="position:absolute;inset:0;text-align:center;font:bold 13px/22px sans-serif;color:#fff;text-shadow:0 0 4px #000"></div>
 </div>
-<div style="position:fixed;right:8px;bottom:6px;font:12px sans-serif;color:#fff;text-shadow:0 0 3px #000">versión 22/12 14:38 · fuego: volar (Espacio sostenido) · agua: una sola masa viva (palma = latigazo, sostenida = manguera) · aire: medialunas de viento (3 toques = remate; puño lleno = taladro)</div>
+<div style="position:fixed;right:8px;bottom:6px;font:12px sans-serif;color:#fff;text-shadow:0 0 3px #000">versión 22/12 14:40 · fuego: volar + ráfaga nueva (cerrar y abrir la mano rápido) · agua: una sola masa viva (palma = latigazo, sostenida = manguera) · aire: medialunas de viento (3 toques = remate; puño lleno = taladro)</div>
 <canvas id="cam" width="320" height="240"></canvas>
 <script>
   const estado = document.getElementById('estado');
@@ -2787,6 +2787,7 @@ for (let i = 0; i < 3; i++) { const m = new THREE.Mesh(bola, matViento); m.scale
 function quemar(pos, radio) { for (const b of bloques) if (b.position.distanceTo(pos) < radio) b.material = matQuemado; }
 function golpeDeLuz(pos, fuerza) { luzFuego.position.copy(pos); luzFuego.position.y += 0.6; brilloGolpe = Math.max(brilloGolpe, fuerza); }
 function lanzarPoder(k) {
+  if (elemento === 'fuego' && window.tiroFuego) return window.tiroFuego(k); // el cometa (combate/59-fuego-cometa.js)
   recargar(elemento === 'fuego' ? 'bola' : 'rafaga');
   son(elemento === 'fuego' ? 'bolaFuego' : 'lanzaAire', null, 0.6 + k * 0.4);
   const fuego = elemento === 'fuego';
@@ -7255,7 +7256,7 @@ const GUERRERO = { alto: 1.8, ojos: 1.7, manos: 0.42, correrAtras: 0.5, fovCorre
   //  corriendo: variante que se usa si vas a más de 7 m/s (frena:false = no te planta).
   const ATAQUES = {
     bola: [
-      { clip: 'a_cross_punch', golpe: 0.37, carga: 0.1, mano: 'Right', cuerpo: 'auto' },
+      { clip: 'a_cross_punch', golpe: 0.37, carga: 0.1, mano: 'Right', cuerpo: 'auto', demora: clasico('cometa') ? 0 : 0.07 }, // demora: el golpe se acelera para salir en ese tiempo
       // el jab (izquierda) quedó solo con ?clasico=manos: la bola se carga en la derecha y tiene que salir de ella (Tomi 21/12)
       ...(clasico('manos') ? [{ clip: 'a_jab', golpe: 0.57, carga: 0.3, desde: 0.1, mano: 'Left', cuerpo: 'auto' }] : []),
       { clip: 'a_patada_voladora', golpe: 0.5, mano: 'LeftFoot', cuerpo: 'entero', frena: false, corriendo: true },
@@ -7291,25 +7292,28 @@ const GUERRERO = { alto: 1.8, ojos: 1.7, manos: 0.42, correrAtras: 0.5, fovCorre
   }
   // Sostener la pose de carga (puño con la bola, rayo juntando energía).
   function cargarAtaque(nombre, vel) {
+    if (at.nombre === nombre && at.def.demora && !at.fn && (at.fase === 'va' || at.fase === 'fin') && at.accion.time > at.def.carga) { at.fase = 'carga'; at.accion.timeScale = -3.5; }
     if (at.nombre !== nombre || at.fase !== 'carga') {
       at.cargando = true; const ok = empezarAtaque(nombre, vel); at.cargando = false;
       if (!ok) return;
       at.fase = 'carga';
     }
     const c = at.def.carga || 0;
+    if (at.accion.timeScale < 0) { if (at.accion.time <= c) { at.accion.time = c; at.accion.timeScale = 0; } return; } // el brazo vuelve por donde salió
     if (at.accion.time >= c) { at.accion.time = c; at.accion.timeScale = 0; }
   }
   // El poder sale cuando el clip llega al golpe (o ya, si no hay clip).
-  function dispararAtaque(nombre, fn, vel) {
+  function dispararAtaque(nombre, fn, vel, leve = false) { // leve: tiro rápido, siempre con el puño
     if (at.fn) { const f = at.fn; at.fn = null; f(); } // uno pendiente sale ya
     // corriendo, la bola sale con patada voladora aunque vinieras cargando con el puño
-    const patada = vel > 7 && agil.enPiso && ATAQUES[nombre].some(d => d.corriendo);
-    if (!(at.nombre === nombre && at.fase === 'carga' && !patada) && !empezarAtaque(nombre, vel)) { fn(); return; }
+    const patada = !leve && vel > 7 && agil.enPiso && ATAQUES[nombre].some(d => d.corriendo);
+    if (!(at.nombre === nombre && at.fase === 'carga' && !patada) && !empezarAtaque(nombre, leve ? Math.min(vel, 6.9) : vel)) { fn(); return; }
     const d = at.def, a = at.accion;
     a.timeScale = 1;
     if (d.golpe - a.time > DEMORA_MAX) a.time = d.golpe - DEMORA_MAX;
     at.fase = d.sostener ? 'sostener' : 'va';
     at.fn = fn; at.falta = Math.max(0, d.golpe - a.time);
+    if (d.demora && at.falta > d.demora) { a.timeScale = at.falta / d.demora; at.falta = d.demora; }
     if (!at.falta) { at.fn = null; fn(); }
   }
   function terminarAtaque() {
@@ -7339,7 +7343,7 @@ const GUERRERO = { alto: 1.8, ojos: 1.7, manos: 0.42, correrAtras: 0.5, fovCorre
     for (const b of g.todos) { let q = guardaHueso.get(b); if (!q) guardaHueso.set(b, q = new THREE.Quaternion()); q.copy(b.quaternion); }
     hipsPos.copy(g.huesos.Hips.position);
     const volver = () => { for (const b of g.todos) b.quaternion.copy(guardaHueso.get(b)); g.huesos.Hips.position.copy(hipsPos); };
-    if (at.fn && (at.falta -= dt) <= 0) { const f = at.fn; at.fn = null; f(); } // golpe: sale el poder
+    if (at.fn && (at.falta -= dt) <= 0) { const f = at.fn; at.fn = null; if (at.def.demora) { at.accion.time = at.def.golpe; at.accion.timeScale = 1; } f(); } // golpe: sale el poder
     let a = at.accion; const dur = a.getClip().duration;
     if (at.fase === 'sostener' && a.time >= at.def.golpe) { a.time = at.def.golpe; a.timeScale = 0; }
     if (at.fase === 'va' && a.time >= dur - 0.02) at.fase = 'fin';
@@ -7381,7 +7385,7 @@ const GUERRERO = { alto: 1.8, ojos: 1.7, manos: 0.42, correrAtras: 0.5, fovCorre
   lanzarPoder = function (k) {
     if (!animar()) return lanzarPoderBase.apply(this, arguments);
     recargar('bola');
-    dispararAtaque('bola', () => lanzarPoderBase(k), velAhora());
+    dispararAtaque('bola', () => lanzarPoderBase(k), velAhora(), !clasico('cometa') && k < 1);
   };
   const tirarRayoBase = tirarRayo;
   tirarRayo = function () {
@@ -7797,7 +7801,7 @@ window.sinCamara = sinCamara;
   const TECLAS = { KeyZ: 'puño', KeyX: 'palma', KeyC: 'rayo', KeyV: 'muro', KeyT: 'cuernos' };
   const TECLADO = {
     agua: 'clic chorro corto · X sostenida: chorro largo · C sostenida y clic: cuchillas · V pulpo · R escudo',
-    fuego: 'Z sostenida y X o clic: bola · V y mover el mouse: muro · R lanzallamas · C 1 s y después X o clic: rayo',
+    fuego: 'clic: ráfaga de fuego (seguido) · Z sostenida y clic: cargada · Espacio sostenido: volar · V y mover el mouse: muro · R lanzallamas · C 1 s y después X o clic: rayo',
     aire: 'Z sostenida moviendo el mouse: juntar viento · clic: ráfaga · C levanta a todos (mouse arriba/abajo) · con C, V: estamparlos · V sola: salto de aire · G sostenida: remolino (sin mano no hace falta girar) · Espacio en el aire: doble salto · R tornado (otra vez o Espacio: bajarse)',
     tierra: 'Z roca, clic la tira (con roca, C y después V suman piedras; T espinas) · sin roca: V muro, C lo empuja · X y mouse rápido al costado: tajo · R púas · G esculpir'
   };
@@ -7824,6 +7828,7 @@ window.sinCamara = sinCamara;
     if (elemento === 'fuego') {
       if (guiaFuego) return;
       if (rayoCargado) { tirarRayo(); recargar('rayo'); reiniciarMovimientos(); rayoTirado = performance.now(); return; }
+      if (window.clicFuego && window.clicFuego()) return; // tiro rápido (59-fuego-cometa.js)
       if (poder > 0 && !llamas) { lanzarPoder(Math.max(poder, 0.15)); poder = 0; }
       return;
     }
@@ -12799,6 +12804,265 @@ if (!clasico('fuego')) {
   reiniciarCombate = function () { for (const k of columnas) if (k.tubo && k.tubo.parent) sacarTubo(k.tubo); columnas.length = 0; return reiniciarSinColumna.apply(this, arguments); };
   window.columnaInfo = () => ({ vivas: columnas.length, recarga: enfriar.columna });
 }
+// --- Fuego: el ataque común es un cometa (22/12, pedido de Tomi: "menos bola y más ráfaga, más rápidos, que se puedan
+// repetir, una parte delantera más grande con una estela detrás, que se curve mínimamente"). ---
+// Referencia: docs/referencias/fuego-avatar-2026-12-21. Mecánica: cada puño -> mano abierta es un tiro, aunque el puño dure
+// nada; sostener el puño lo carga como siempre (a 3 s, la columna). El choque va derecho de la mano al punto de la mira; la
+// curva es solo dibujo y vale cero en las dos puntas, así pega donde apuntás. El plan del tiro (fin, lado) viaja en el duelo.
+// ?clasico=cometa vuelve a la bola.
+const COMETA = {
+  vel: [46, 38],                       // m/s: tiro rápido, tiro a carga máxima
+  recarga: 0.12,                       // s entre tiros (más lo que tarda el golpe: ~5 por segundo)
+  minimo: 0.35,                        // carga con la que sale el tiro rápido
+  seguido: { piso: 0.42, base: 0.3, sube: 0.8 }, // daño del tiro rápido según los segundos desde el anterior (tope: entero)
+  esquivan: 1.3,                       // s que un enemigo tarda en poder esquivar otro tiro
+  olvida: 0.7,                         // s: un puño más viejo que esto ya no tira
+  curva: { por: 0.05, max: 1.1 },      // cuánto se abre el arco: fracción de la distancia y tope en metros
+  largo: [2.9, 1.7],                   // largo del cuerpo: base + por carga
+  bocanada: 1.2, brasa: 2.2            // metros entre bocanadas y entre brasas que quedan atrás
+};
+if (!clasico('cometa')) {
+  RECARGA.bola = COMETA.recarga;
+  const radioCometa = k => 0.26 + 0.13 * k + 0.07 * k * k;
+
+  // ---------- Dibujo: un cuerpo con volumen sobre el camino, calculado en la placa (nada se sube por cuadro) ----------
+  const ANILLOS = 30, LADOS = 16, geo = new THREE.BufferGeometry();
+  { const v = [], idx = [];
+    for (let i = 0; i <= ANILLOS; i++) for (let j = 0; j <= LADOS; j++) v.push(j / LADOS * Math.PI * 2, i / ANILLOS, 0);
+    for (let i = 0; i < ANILLOS; i++) for (let j = 0; j < LADOS; j++) { const a = i * (LADOS + 1) + j, b = a + LADOS + 1; idx.push(a, b, a + 1, b, b + 1, a + 1); }
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); geo.setIndex(idx); }
+  const matCometa = () => new THREE.ShaderMaterial({
+    uniforms: { tiempo, A: { value: V() }, D: { value: V(0, 0, 1) }, O: { value: V() }, dist: { value: 20 }, sH: { value: 0 }, sC: { value: 0 }, radio: { value: 0.3 }, sem: { value: 0 }, fuerza: { value: 1 }, corre: { value: 9 } },
+    transparent: true, depthWrite: false, side: THREE.DoubleSide,
+    blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendEquation: THREE.AddEquation,
+    vertexShader: `${RUIDO_GLSL}
+    uniform float tiempo, dist, sH, sC, radio, sem, corre; uniform vec3 A, D, O;
+    varying float vU0, vL, vF0; varying vec2 vR;
+    vec3 punto(float s){ float t = s / dist; float o = t < 1.0 ? 4.0 * t * (1.0 - t) : -0.5 * (1.0 - exp(-(t - 1.0) * 8.0)); return A + D * s + O * o; }
+    void main(){
+      float a = position.x, u = position.y, L = max(sH - sC, 0.001), s = mix(sH, sC, u);
+      vec3 p = punto(s), eje = normalize(punto(s + 0.05) - punto(s - 0.05));
+      vec3 lado = normalize(cross(eje, abs(eje.y) > 0.95 ? vec3(1.0, 0.0, 0.0) : vec3(0.0, 1.0, 0.0))), arriba = cross(lado, eje);
+      vec3 rad = lado * cos(a) + arriba * sin(a);
+      // perfil: nariz redonda, lo más ancho en la cabeza y un cuello que se afina hasta la mano
+      float nariz = clamp(0.95 * radio / L, 0.03, 0.4), q = clamp(u / nariz, 0.0, 1.0), c = clamp((u - nariz) / (1.0 - nariz), 0.0, 1.0);
+      float r = u < nariz ? sqrt(max(1.0 - (1.0 - q) * (1.0 - q), 0.0)) : mix(1.0 - 0.45 * c, 0.75 * (1.0 - c), smoothstep(0.15, 0.85, c));
+      float R = radio * min(1.0, L / (2.2 * radio));
+      vL = u * L / radio;
+      float bulto = ruidoS(vec3(cos(a) * 1.3 + sem, sin(a) * 1.3, vL * 0.75 - tiempo * corre)) - 0.5;
+      r *= R * (1.0 + bulto * mix(0.7, 1.7, c));
+      // la cola serpentea; la cabeza va firme
+      p += (lado * (ruidoS(vec3(vL * 0.45 - tiempo * corre * 0.6, sem, 1.0)) - 0.5) + arriba * (ruidoS(vec3(sem, vL * 0.45 - tiempo * corre * 0.6, 7.0)) - 0.5)) * radio * 1.5 * c;
+      p += rad * r;
+      vec4 mv = modelViewMatrix * vec4(p, 1.0);
+      vec3 mira = normalize(cameraPosition - p), N = normalize(rad + eje * (1.0 - q) * 1.6);
+      // De costado manda la normal; mirado de atrás o de frente, el centro junta todo el largo y arde más que el borde.
+      float punta = dot(eje, mira); punta *= punta;
+      vF0 = mix(max(dot(N, mira), 0.0), 1.0 - 0.62 * clamp(r / radio, 0.0, 1.2), punta);
+      vU0 = c * (1.0 - 0.65 * punta); vR = vec2(cos(a), sin(a));
+      gl_Position = projectionMatrix * mv;
+    }`,
+    fragmentShader: `${RUIDO_GLSL}
+    uniform float tiempo, sem, fuerza, corre; varying float vU0, vL, vF0; varying vec2 vR;
+    void main(){
+      float vU = clamp(vU0, 0.0, 1.0), vFrente = clamp(vF0, 0.0, 1.0); // el MSAA extrapola en los bordes
+      float n = ruidoS(vec3(vR * 1.7 + sem, vL * 1.05 - tiempo * corre * 1.25)) * 0.62 + ruidoS(vec3(vR * 3.9 - sem, vL * 2.3 - tiempo * corre * 2.1)) * 0.38;
+      float h = vFrente * (1.0 - 0.42 * vU) + (n - 0.5) * (1.05 + 0.45 * vU);
+      float corte = 0.17 + 0.3 * vU * vU, a = smoothstep(corte, corte + 0.08, h) * fuerza;
+      if (a < 0.01) discard;
+      h = (h - corte) * (1.0 - 0.5 * vU);
+      vec3 c = mix(vec3(0.8, 0.09, 0.01), vec3(1.2, 0.33, 0.025), smoothstep(0.03, 0.17, h));
+      c = mix(c, vec3(1.45, 0.82, 0.1), smoothstep(0.24, 0.42, h));
+      c = mix(c, vec3(1.8, 1.45, 0.6), smoothstep(0.62, 0.85, h));
+      gl_FragColor = vec4(c * a, a * 0.92);
+    }`
+  });
+  const texBrillo = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+    g.addColorStop(0, 'rgba(255,170,70,.75)'); g.addColorStop(.35, 'rgba(255,95,20,.28)'); g.addColorStop(1, 'rgba(255,60,0,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); })();
+  const crear = () => {
+    const m = new THREE.Mesh(geo, matCometa()); m.frustumCulled = false; m.renderOrder = 4; m.visible = false; escena.add(m);
+    const b = new THREE.Sprite(new THREE.SpriteMaterial({ map: texBrillo, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); b.visible = false; b.renderOrder = 3; escena.add(b);
+    return { m, b, U: m.material.uniforms, p: null, vivo: false };
+  };
+  const pileta = Array.from({ length: 14 }, crear), enMano = crear(); let turno = 0;
+  const camino = (c, s, q = V()) => { const U = c.U, t = s / U.dist.value; return q.copy(U.A.value).addScaledVector(U.D.value, s).addScaledVector(U.O.value, t < 1 ? 4 * t * (1 - t) : -0.5 * (1 - Math.exp(-(t - 1) * 8))); };
+  const soltarCometa = c => { c.vivo = false; c.p = null; c.m.visible = c.b.visible = false; };
+
+  function encender(p, A, fin, D, dist, lado, giro, deMano) {
+    let c = pileta.find(x => !x.vivo); if (!c) c = pileta[turno++ % pileta.length];
+    const U = c.U, abre = Math.min(COMETA.curva.max, dist * COMETA.curva.por);
+    U.A.value.copy(A); U.D.value.copy(D); U.dist.value = dist; U.sH.value = U.sC.value = 0; U.sem.value = al(0, 40); U.fuerza.value = 1;
+    const der = V().crossVectors(D, V(0, 1, 0)); if (der.lengthSq() < 0.01) der.set(1, 0, 0); der.normalize();
+    U.O.value.copy(der).multiplyScalar(Math.cos(giro) * lado).addScaledVector(V().crossVectors(der, D), Math.sin(giro)).multiplyScalar(abre);
+    Object.assign(c, { p, vivo: true, muere: 0, boc: 0.8, brasa: 1.5, vel: p.userData.v.length(), k: p.userData.carga, fin, pega: deMano ? 0.12 : 0 });
+    p.userData.cometa = c;
+  }
+  const _q = V(), _r = V();
+  function pasoCometas(dt) {
+    for (const c of pileta) {
+      if (!c.vivo) continue;
+      const U = c.U, p = c.p;
+      if (p && !proyectiles.includes(p)) { c.p = null; c.muere = 1; } // pegó: la cabeza queda y la cola la alcanza
+      if (c.p) {
+        // recién salido, la cola nace en la mano de ahora (el puño sigue avanzando); el punto de llegada no cambia
+        if ((c.pega -= dt) > 0) {
+          const s = _q.copy(p.position).sub(U.A.value).dot(U.D.value); U.A.value.copy(manoEnMundo());
+          U.D.value.copy(c.fin).sub(U.A.value); U.dist.value = Math.max(2, U.D.value.length()); U.D.value.normalize();
+          p.position.copy(U.A.value).addScaledVector(U.D.value, s); p.userData.v.copy(U.D.value).multiplyScalar(c.vel);
+        }
+        c.k = p.userData.carga; // el muro de fuego la puede avivar en vuelo
+        const s = Math.max(0.05, _q.copy(p.position).sub(U.A.value).dot(U.D.value));
+        U.sH.value = s + radioCometa(c.k) * 0.6; U.sC.value = Math.max(0, s - (COMETA.largo[0] + COMETA.largo[1] * c.k));
+        U.radio.value = radioCometa(c.k) * Math.min(1, 0.3 + s / 5); // sale chica de la mano y se abre: pegada a la cámara no tapa
+        while (c.boc < s) { // bocanadas sueltas que quedan atrás
+          camino(c, Math.max(0.3, c.boc - U.radio.value * 2), _q).add(_r.randomDirection().multiplyScalar(U.radio.value * 0.5));
+          bocanada(_q, _r.randomDirection().multiplyScalar(0.8).addScaledVector(U.D.value, 5), { tam: U.radio.value * al(1.1, 1.9), vida: al(0.2, 0.38), base: 0.08, alfa: 0.8 });
+          c.boc += COMETA.bocanada * (1 + 0.3 * c.k);
+        }
+        while (c.brasa < s) { destello(1, camino(c, c.brasa, _q), { ...BRASA, vida: 0.7, vel: 1.6, dir: _r.copy(U.D.value).multiplyScalar(7) }); c.brasa += COMETA.brasa; }
+      } else {
+        U.sC.value += c.vel * 0.8 * dt; U.fuerza.value = Math.max(0, U.fuerza.value - dt * 5);
+        if (U.sC.value >= U.sH.value - 0.1 || U.fuerza.value <= 0) { soltarCometa(c); continue; }
+      }
+      c.m.visible = c.b.visible = true;
+      c.b.position.copy(camino(c, U.sH.value - U.radio.value, _q)); c.b.scale.setScalar(U.radio.value * 6.5); c.b.material.opacity = 0.6 * U.fuerza.value;
+    }
+  }
+  // El puño cargado arde como una antorcha (misma llama, parada): antes era una bola.
+  function llamaEnMano() {
+    const ver = fuegoEnMano.visible; enMano.m.visible = enMano.b.visible = ver;
+    if (!ver) return;
+    const U = enMano.U, r = fuegoEnMano.scale.x * 1.35, alto = r * 3.1;
+    U.D.value.set(velPiso.x * 0.05, -1, velPiso.z * 0.05).normalize(); U.O.value.set(0, 0, 0); U.dist.value = 50; U.corre.value = 4.5;
+    U.A.value.copy(fuegoEnMano.position).addScaledVector(U.D.value, -alto); U.sC.value = 0; U.sH.value = alto + r * 1.5; U.radio.value = r;
+    enMano.b.position.copy(fuegoEnMano.position); enMano.b.scale.setScalar(r * 7); enMano.b.material.opacity = 0.45;
+    fuegoEnMano.visible = false;
+  }
+
+  // ---------- El tiro ----------
+  let planes = [], planAjeno = null, lados = 0, ultimoTiroF = -99, racha = 0;
+  const esNumero = n => typeof n === 'number' && isFinite(n);
+  // A dónde llega: lo primero que hay sobre la línea de la mira (enemigo, piso, peñasco) o 45 m adelante.
+  function puntoDeMira(mano) {
+    const d = direccion().normalize(), v = window.vistaInfo && window.vistaInfo(), ojo = v && v.cuerpo && !/primera/i.test(v.vista) ? mano : camara.position, // en tercera, direccion() ya sale de la mano
+       q = V();
+    let t = 45, blanco = null;
+    for (const e of enemigos) {
+      if (e.vida <= 0) continue;
+      const rel = pecho(e).sub(ojo), s = rel.dot(d);
+      if (s > 1 && s < t && rel.lengthSq() - s * s < 0.85 * e.T.esc * e.T.esc) { t = s; blanco = e; }
+    }
+    for (let s = 2; s < t; s += 0.7) { q.copy(ojo).addScaledVector(d, s); if (q.y < pisoTotal(q.x, q.z, q.y + 0.5) + 0.1 || enPenasco(q, 0.1)) { t = s; blanco = null; break; } }
+    q.copy(ojo).addScaledVector(d, blanco ? t : Math.max(4, t));
+    // La mira toca a un enemigo: el tiro va al cuerpo. En tercera persona la línea de la mira le pasa por el hombro y el tiro
+    // salía a ese punto: rozaba o seguía de largo. Si camina, apunta un poco adelante (a una persona no: eso lo pone cada uno).
+    if (blanco) {
+      const c = pecho(blanco), libre = 0.25 * blanco.T.esc, lejos = q.distanceTo(c);
+      if (lejos > libre) q.lerp(c, 1 - libre / lejos);
+      if (blanco.pasoF && !blanco.rival) q.addScaledVector(blanco.pasoF, 0.85 * mano.distanceTo(q) / COMETA.vel[0]);
+    }
+    return q;
+  }
+  window.tiroFuego = kReal => {
+    const ajeno = replicandoAhora(), plan = (ajeno ? planAjeno : planes.shift()) || {}, k = Math.max(COMETA.minimo, kReal);
+    const A = manoEnMundo();
+    let fin;
+    if (ajeno && Array.isArray(plan.fin) && plan.fin.length === 3 && plan.fin.every(esNumero)) fin = V().fromArray(plan.fin); else fin = puntoDeMira(A);
+    if (!ajeno) { plan.fin = fin.toArray().map(n => +n.toFixed(2)); plan.lado = lados++ % 2 ? 1 : -1; plan.giro = +al(-0.35, 0.6).toFixed(2); }
+    const D = fin.clone().sub(A), dist = Math.max(2, D.length()); D.normalize();
+    const vel = COMETA.vel[0] + (COMETA.vel[1] - COMETA.vel[0]) * k / CARGA_MAX;
+    const p = new THREE.Mesh(bola, matFuego); p.visible = false; p.scale.setScalar(radioBola(k));
+    p.position.copy(A).addScaledVector(D, 0.1);
+    let f = 1;
+    if (!ajeno) {
+      const desde = tiempo.value - ultimoTiroF, S = COMETA.seguido; ultimoTiroF = tiempo.value; racha = desde < 0.7 ? racha + 1 : 1;
+      if (k < 1.2) f = Math.min(1, Math.max(S.piso, S.base + S.sube * desde));
+      recargar('bola');
+    }
+    p.userData = { tipo: 'fuego', v: D.clone().multiplyScalar(vel), carga: k, vida: 1.5, g: 0, f };
+    escena.add(p); proyectiles.push(p);
+    encender(p, A, fin, D, dist, plan.lado === 1 ? 1 : -1, esNumero(plan.giro) ? Math.max(-1, Math.min(1, plan.giro)) : 0.2, !ajeno);
+    // fogonazo de salida: lenguas cortas hacia adelante
+    for (let i = 0; i < 5 + 4 * k; i++) bocanada(A, D.clone().multiplyScalar(al(5, 12)).add(V().randomDirection().multiplyScalar(1.6)), { tam: al(0.22, 0.38) + 0.12 * k, vida: al(0.12, 0.22), base: 0.05, alfa: 0.9 });
+    destello(6, A, { ...BRASA, vel: 3, dir: D.clone().multiplyScalar(9), vida: 0.4 });
+    son('bolaFuego', ajeno ? null : A, 0.5 + k * 0.4);
+    if (!ajeno) { sacudida = Math.max(sacudida, 0.03 + 0.04 * k); fovGolpe = Math.max(fovGolpe, 1 + k); }
+    return p;
+  };
+  // El plan entra como tercer dato del tiro: es el mismo objeto que manda el duelo, y se completa cuando el tiro sale.
+  window.cometaPlan = { poner: p => { if (planes.length > 3) planes = []; planes.push(p); }, ajeno: p => { planAjeno = p && typeof p === 'object' ? p : null; } };
+
+  // Impacto del tiro rápido: salpica lenguas para atrás y a los costados (el golpe común de 59-golpe.js ya pone humo, aro y
+  // rayas). Cargado (1,2 o más) sigue el estallido de siempre, y a tope la columna.
+  const impactoSinCometa = impactoNuevo;
+  impactoNuevo = function (p) {
+    const u = p.userData, k = u.carga || 0;
+    if (u.tipo !== 'fuego' || !u.cometa || k >= 1.2) return impactoSinCometa.apply(this, arguments);
+    const pos = p.position.clone(); pos.y = Math.max(pos.y, 0.2);
+    const D = u.v.clone().normalize(), R = radioEstallido(k), propio = !esAjeno(p);
+    if (propio) { herirZona(pos, R, (16 + k * 18 + k * k * 9) * u.f, { quema: 1.2 + k, fuerza: 3 + k * 4 }); u.propio = true; }
+    explotar(pos, R, 3 + k * 6); quemar(pos, R * 0.6);
+    for (let i = 0; i < 10 + 8 * k; i++) { // corona de lenguas perpendicular al tiro, volcada hacia quien lo tiró
+      const v = V().randomDirection(); v.addScaledVector(D, -v.dot(D)).normalize().multiplyScalar(al(4, 9)).addScaledVector(D, al(-3, 1)); v.y += 1.2;
+      bocanada(pos, v, { tam: al(0.5, 0.95) + 0.3 * k, vida: al(0.22, 0.4), alfa: 0.95 });
+    }
+    for (let i = 0; i < 3; i++) bocanada(pos, V(al(-1, 1), al(0.5, 2), al(-1, 1)), { tam: 1 + k * 0.6, vida: al(0.25, 0.35), base: 0.35 });
+    destello(Math.round(14 + 14 * k), pos, { ...BRASA, vel: 7, sube: 3 });
+    golpeDeLuz(pos, 40 + 40 * k); sacudida = Math.max(sacudida, 0.05 + 0.08 * k);
+    son('explosionFuego', pos, 0.45 + 0.4 * k);
+    if (pos.y < 0.8) marca(disco, pos, 0x0d0a08, 0.6, 0.7 + k * 0.6, 5);
+  };
+
+  // ---------- Gesto: abrir y cerrar la mano rápido ----------
+  let punoEn = -99, punoListo = false, clicEn = -99;
+  const enRacha = () => tiempo.value - ultimoTiroF < (racha > 1 ? 0.8 : 0.4);
+  const gestoSinCometa = gestoElemental;
+  gestoElemental = function (nuevo) {
+    gestoSinCometa.apply(this, arguments);
+    if (elemento !== 'fuego') { punoListo = false; return; }
+    if (nuevo === 'puño') { punoListo = !(enfriar.puno > 0) && !llamas && !rayoCargado; punoEn = tiempo.value; return; }
+    // la V partida también es una mano abierta: con el puño recién cerrado tira igual
+    if ((nuevo === 'palma' || nuevo === 'escudo') && punoListo) {
+      punoListo = false;
+      if (!rayoCargado && !llamas && !guiaFuego && (poder > 0 || tiempo.value - punoEn < COMETA.olvida)) soltar = Math.max(poder, 0.15);
+    }
+  };
+  // En plena seguidilla alcanza una imagen para pasar de puño a abierta y al revés (si no, a 30 cuadros se pierden tiros).
+  const confirmarSinCometa = confirmar;
+  confirmar = function (nuevo) {
+    if (elemento === 'fuego' && enRacha() && ((gesto === 'puño' && nuevo === 'palma') || (gesto === 'palma' && nuevo === 'puño'))) confirmarSinCometa(nuevo);
+    confirmarSinCometa(nuevo);
+  };
+  // y mientras dura no se prende el lanzallamas ni el muro por una lectura de paso
+  const movimientosSinCometa = movimientosDeFuego;
+  movimientosDeFuego = function () { if (enRacha() && !guiaFuego && !llamas) { lanzaDesde = 0; muroDesde = 0; } return movimientosSinCometa.apply(this, arguments); };
+
+  // Teclado y mouse: clic = tiro rápido (con Z sostenida, sale cargado). Un clic durante la recarga espera su turno.
+  window.clicFuego = () => {
+    if (elemento !== 'fuego' || llamas || guiaFuego || rayoCargado) return false;
+    if (!disponible('bola')) { clicEn = tiempo.value; return true; }
+    clicEn = -99; lanzarPoder(Math.max(poder, 0.15)); poder = 0; punoListo = false; return true;
+  };
+  const pasoCombateSinCometa = pasoCombate;
+  pasoCombate = dt => {
+    pasoCombateSinCometa(dt);
+    if (clicEn > 0 && disponible('bola')) { if (tiempo.value - clicEn < 0.3) window.clicFuego(); clicEn = -99; }
+    for (const e of enemigos) { // a qué velocidad camina cada uno (suavizada), para anticipar el tiro
+      const g = e.g.position; if (!e.pasoF) { e.pasoF = V(); e.antesF = g.clone(); continue; }
+      // cada tiro que ven venir tienen 45 % de esquivarlo (50-ia.js): con la seguidilla esquivarían sin parar
+      if (e.esquiva > 0) e.esquivoF = tiempo.value;
+      if (tiempo.value - (e.esquivoF ?? -9) < COMETA.esquivan && e.vistos) for (const c of pileta) if (c.p) e.vistos.add(c.p);
+      if (dt > 0) { _q.copy(g).sub(e.antesF).divideScalar(dt); _q.y = 0; if (_q.lengthSq() > 64) _q.setLength(8); e.pasoF.lerp(_q, Math.min(1, dt * 8)); } e.antesF.copy(g);
+    }
+    pasoCometas(dt); if (elemento !== 'fuego') enMano.m.visible = enMano.b.visible = false;
+    const pb = window.pasoBrazos;
+    if (typeof pb === 'function' && !pb.conCometa) { const n = d => { pb(d); llamaEnMano(); }; Object.assign(n, pb); n.conCometa = true; window.pasoBrazos = n; }
+  };
+  const reiniciarSinCometa = reiniciarCombate;
+  reiniciarCombate = function () { pileta.forEach(soltarCometa); planes = []; racha = 0; clicEn = -99; return reiniciarSinCometa.apply(this, arguments); };
+  AYUDAS.fuego = AYUDAS.fuego.replace('Puño: cargar bola de fuego (cuanto más, más grande y destructiva) · abrir la mano: tirarla', 'Cerrar y abrir la mano: ráfaga de fuego, tan seguido como quieras · puño sostenido: la carga (más grande y destructiva)');
+  window.cometaInfo = () => ({ vivos: pileta.filter(c => c.vivo).length, racha, tiros: lados, planes: planes.length, ultimo: +ultimoTiroF.toFixed(2) });
+}
 // --- Vuelo de fuego (Tomi 21/12): Espacio sostenido = chorros de fuego desde los pies ---
 // Tocar Espacio = el salto de siempre. Sosteniéndolo (0,18 s desde el salto, o apretándolo en el aire) prenden dos
 // chorros finos desde los pies (núcleo blanco-amarillo, borde naranja: referencia Flow Elements 55,9-57 s) que te
@@ -13188,7 +13452,7 @@ if (!clasico('vuelo')) {
       if (vuelo.inclinado && window.guerrero) { window.guerrero.raiz.rotation.x = window.guerrero.raiz.rotation.z = 0; vuelo.inclinado = false; }
       pb(dt); chorrosDespuesDelCuerpo(dt);
     };
-    nuevo.conChorros = true; window.pasoBrazos = nuevo;
+    Object.assign(nuevo, pb); nuevo.conChorros = true; window.pasoBrazos = nuevo;
   }
 
   const orbesVistos = new WeakSet();
@@ -15290,7 +15554,7 @@ const MENU = (() => {
   let ui = null;
 const EL = {
   agua:   { n: 'Agua',   c: 'var(--agua)',   dicho: 'Fluye, no empuja. Se adapta a todo.', pod: ['Latigazo de agua', 'Pulpo de agua', 'Escudo de agua'], st: [2, 4, 3, 4] },
-  fuego:  { n: 'Fuego',  c: 'var(--fuego)',  dicho: 'Nace del pecho. El que más lastima.',   pod: ['Bola de fuego', 'Lanzallamas', 'Rayo'],          st: [5, 3, 3, 1] },
+  fuego:  { n: 'Fuego',  c: 'var(--fuego)',  dicho: 'Nace del pecho. El que más lastima.',   pod: ['Ráfaga de fuego', 'Volar', 'Rayo'],          st: [5, 3, 3, 1] },
   tierra: { n: 'Tierra', c: 'var(--tierra)', dicho: 'Espera y responde. Nada lo mueve.',     pod: ['Roca y piedras', 'Muro de tierra', 'Espinas de piedra'],     st: [4, 2, 1, 5] },
   aire:   { n: 'Aire',   c: 'var(--aire)',   dicho: 'Nunca está donde lo buscás.',            pod: ['Ráfaga', 'Elevación', 'Martillo', 'Tornado', 'Remolino'],          st: [2, 3, 5, 2] },
 };
@@ -15424,10 +15688,11 @@ const GUIA = {
     ['Sacar agua (bosque)', ['puno'], 'Puño sostenido: secás el pasto alrededor tuyo. Mirando un tronco lo secás hasta que revienta.', 'sostener'],
     ['Surf de hielo', [], 'Sostené Espacio: patinás sobre hielo. Gasta agua (lejos de un estanque). Agua, piedra y aire lo rompen; el fuego lo derrite. El hielo que queda sirve de agua.', null, 'Espacio']] },
   fuego: { intro: 'El fuego nace de vos: no necesitás buscar nada. Es el que más lastima, pero cada poder fuerte tarda en volver.', g: [
-    ['Combo: bola avivada', ['puno', 'palma'], 'Tirá la bola a través de tu muro de fuego: se aviva (+1 de carga). Si llega al máximo, sale la columna.'],
+    ['Combo: bola avivada', ['puno', 'palma'], 'Tirá la ráfaga a través de tu muro de fuego: se aviva (+1 de carga). Si llega al máximo, sale la columna.'],
     ['Volar', [], 'Sostené Espacio: sale fuego de los pies y subís; soltá para bajar. WASD maneja en el aire. Son 6 segundos y se recarga en el piso. Quema al que queda abajo y, si caés rápido, estalla al aterrizar.', null, 'Espacio'],
     ['Moverse con fuego', ['palma'], 'Esquivar (Shift) deja una estela que quema.'],
-    ['Bola de fuego', ['puno', 'palma'], 'Puño carga (hasta 3 s: más grande y más destructiva). Abrí la mano para tirarla. Cargada al máximo, donde pega se raja el piso y sube una columna de fuego de 14 m (recarga 9 s).'],
+    ['Ráfaga de fuego', ['puno', 'palma'], 'Cerrá y abrí la mano: sale un tiro. Repetilo rápido y salen seguidos (con mouse: clic, clic, clic).'],
+    ['Ráfaga cargada', ['puno', 'palma'], 'Sostené el puño (hasta 3 s) y abrí la mano: más grande y más destructiva. Cargada al máximo, donde pega se raja el piso y sube una columna de fuego de 14 m (recarga 9 s).'],
     ['Muro de fuego', ['v'], 'Hacé la V y mové la mano al costado: el muro es tan largo como el gesto.', 'costado'],
     ['Lanzallamas', ['partida', 'puno'], 'V partida lo enciende. Puño lo corta.'],
     ['Rayo', ['indice', 'palma'], 'Sostené el índice 1 segundo para cargarlo. Palma dispara, puño cancela.', 'sostener']] },
@@ -16642,6 +16907,15 @@ recibir = m => {
     return r;
   };
 
+  // Cometa: el tiro lleva su plan { fin, lado, giro } como tercer dato. El objeto se completa cuando el tiro sale de la mano
+  // (59-fuego-cometa.js) y el aviso del duelo se manda justo después, así el rival dibuja la misma curva hasta el mismo punto.
+  if (window.cometaPlan) {
+    const tirarBase = LANZAMIENTOS.lanzarPoder;
+    LANZAMIENTOS.lanzarPoder = (k, tor, plan) => { if (replicando) window.cometaPlan.ajeno(plan); return tirarBase(k, tor); };
+    const lanzarSinPlan = lanzarPoder;
+    lanzarPoder = (k, tor) => { if (elemento !== 'fuego' || replicando) return lanzarSinPlan(k, tor); const plan = {}; window.cometaPlan.poner(plan); return lanzarPoderConDuelo(k, 0, plan); };
+  }
+
   let chorros = null, empuje = 0, prendido = false, avisado = false;
   const est = { incX: 0, incZ: 0, piernas: 0 }, izq = V(), der = V(), base = { G: null, p: V(), q: new THREE.Quaternion() };
   const aviso = document.createElement('div');
@@ -16693,7 +16967,7 @@ recibir = m => {
     pasoCombateSinVueloRival(dt);
     // después de animar los cuerpos (window.pasoBrazos corre al empezar a dibujar)
     const pb = window.pasoBrazos;
-    if (typeof pb === 'function' && !pb.conRival) { const n = d => { pb(d); dibujarVueloRival(d || 0); }; n.conRival = n.conChorros = true; window.pasoBrazos = n; }
+    if (typeof pb === 'function' && !pb.conRival) { const n = d => { pb(d); dibujarVueloRival(d || 0); }; Object.assign(n, pb); n.conRival = n.conChorros = true; window.pasoBrazos = n; }
     const distinta = duelo.activo && duelo.rival && duelo.pose && (duelo.pose.ver || '') !== VERSION_JUEGO;
     if (distinta !== avisado) { avisado = distinta; aviso.style.display = distinta ? 'block' : 'none'; }
   };
@@ -17386,6 +17660,7 @@ if (GEMELO) {
       if (d < 6.5 && disponible('llamas') && (castigando || r < 0.5 + N.agresion * 0.4)) { uso('lanzallamas'); return seq(['abajo', 'KeyR'], ['espera', al(1.2, 2.4)], ['arriba', 'KeyR'], ['espera', 0.2]); }
       if (disponible('rayo') && d < 22 && d > 4 && (combo || r < 0.18 + N.agresion * 0.2)) { uso('rayo'); return seq(['abajo', 'KeyC'], ['espera', 1.08], ['arriba', 'KeyC'], ['apuntar', 0.8], ['clic'], ['espera', 0.25]); }
       if (s.cubrir && disponible('muroFuego') && d > 6 && d < 16 && combo) { uso('muro de fuego'); return seq(['abajo', 'KeyV'], ['espera', 0.3], ['barrer', 0.55], ['arriba', 'KeyV'], ['espera', 0.3]); }
+      if (window.clicFuego && disponible('bola') && d < 18 && Math.random() < 0.3 + N.combos * 0.5) { uso('seguidilla'); const q = [['apuntar', 0.5], ['clic']]; for (let n = 1 + Math.round(al(1, 3.4) * (0.5 + N.combos)); n > 0; n--) q.push(['espera', al(0.2, 0.3)], ['apuntar', 0.12], ['clic']); return seq(...q, ['espera', 0.35]); }
       if (disponible('bola') && enfriar.puno <= 0 && d < 30) { uso('bola'); const c = Math.min(3, azar(N.carga) * (d > 14 ? 1.4 : 1)); return seq(['abajo', 'KeyZ'], ['espera', c], ['apuntar', 0.7], ['clic'], ['arriba', 'KeyZ'], ['espera', 0.2]); }
       return null;
     }
@@ -17741,7 +18016,7 @@ function paso(ahora) {
     for (let n = 0; n < 6; n++) {
       const q = previo.clone().lerp(p.position, n / 6);
       if (u.tipo === 'agua') emitir(1, q, { ...GOTA, tam: 0.12, vel: 0.5, g: 6, vida: 0.45, radio: p.scale.x });
-      if (u.tipo === 'fuego') destello(2, q, { tam: Math.min(0.9, p.scale.x * 1.6), vida: 0.35, vel: 0.7, radio: p.scale.x * 0.6, alfa: 0.4 });
+      if (u.tipo === 'fuego' && !u.cometa) destello(2, q, { tam: Math.min(0.9, p.scale.x * 1.6), vida: 0.35, vel: 0.7, radio: p.scale.x * 0.6, alfa: 0.4 });
       if (u.tipo === 'aire' && n % 2 === 0 && !u.rafaga) emitir(1, q, { color: 0xffffff, tam: 0.09, vel: 0.8, vida: 0.35, alfa: 0.3, radio: p.scale.x });
       if (u.tipo === 'hielo') emitir(1, q, { color: 0xdff8ff, tam: 0.07, vel: 0.2, g: 1, vida: 0.4, radio: 0.1 });
     }
