@@ -51,7 +51,7 @@
   <div id="barraMitad" style="position:absolute;left:50%;top:0;bottom:0;width:3px;margin-left:-1px;background:#fffc;display:none"></div>
   <div id="barraTexto" style="position:absolute;inset:0;text-align:center;font:bold 13px/22px sans-serif;color:#fff;text-shadow:0 0 4px #000"></div>
 </div>
-<div style="position:fixed;right:8px;bottom:6px;font:12px sans-serif;color:#fff;text-shadow:0 0 3px #000">versión 22/12 00:34 · fuego: – · agua: – · aire: golpe nuevo (carga en 1 s, viento por el piso)</div>
+<div style="position:fixed;right:8px;bottom:6px;font:12px sans-serif;color:#fff;text-shadow:0 0 3px #000">versión 22/12 14:20 · fuego: volar (Espacio sostenido) · agua: – · aire: golpe nuevo (carga en 1 s, viento por el piso)</div>
 <canvas id="cam" width="320" height="240"></canvas>
 <script>
   const estado = document.getElementById('estado');
@@ -12053,6 +12053,472 @@ if (!clasico('fuego')) {
   reiniciarCombate = function () { for (const k of columnas) if (k.tubo && k.tubo.parent) sacarTubo(k.tubo); columnas.length = 0; return reiniciarSinColumna.apply(this, arguments); };
   window.columnaInfo = () => ({ vivas: columnas.length, recarga: enfriar.columna });
 }
+// --- Vuelo de fuego (Tomi 21/12): Espacio sostenido = chorros de fuego desde los pies ---
+// Tocar Espacio = el salto de siempre. Sosteniéndolo (0,18 s desde el salto, o apretándolo en el aire) prenden dos
+// chorros finos desde los pies (núcleo blanco-amarillo, borde naranja: referencia Flow Elements 55,9-57 s) que te
+// suben hasta ~9,5 m sobre el piso de abajo. 6 s de combustible (Tomi), se recarga en el piso. WASD maneja en el
+// aire con agarre fuerte (Shift más rápido). Volando, la vista baja lo justo para que la mira caiga sobre el pecho de
+// alguien a ~10 m en el piso (Tomi: "la mira se inclina según cuánto subimos").
+// Contrapeso (decisión de Claude, Tomi dormía): los chorros queman poco al que queda justo abajo; un golpe fuerte
+// (≥ 12) mientras volás los apaga 1 s; los tiradores te adelantan el tiro y los de cuerpo a cuerpo se abren.
+// Caer rápido después de volar = estallido de llamas al tocar el piso.
+// Duelo: la pose lleva el empuje (`vf`) y el rival ve tus chorros (combate/69-duelo-fuego.js).
+// ?clasico=vuelo deja el chorro de un empujón de 59-fluidez.js.
+const VUELO = {
+  combustible: 6, enciende: 0.18,
+  sube: 6.5, acelera: 5.5, baja: 3,              // m/s meta subiendo; qué tan rápido llega; arriba del techo baja
+  techo: [7, 9.5],                                // m de pies sobre el piso de abajo: desde 7 afloja, en 9,5 flota
+  aire: 7, caminar: 8, correr: 12.5, caida: 4.5,  // control con WASD volando (y cayendo después de volar)
+  espera: 0.6, llena: 2.2,                        // recarga en el piso: espera y segundos hasta llenar
+  quema: { radio: 1.5, alto: 6, danio: 2.4, cada: 0.25, quema: 1.2 },
+  apaga: { golpe: 12, dura: 1 },
+  aterriza: { vel: 12, radio: [2.4, 4.2], danio: [8, 22], fuerza: [6, 12] },
+  // La vista baja hasta 24° y se afloja sola si llevás la mira arriba de la pantalla (de 0,36 a 0,16 de alto): así
+  // siempre se le puede tirar al horizonte o a otro que vuela (revisión M3).
+  mira: { lejos: 13, pecho: 1.3, tope: 0.42, libre: 1.5, afloja: [0.36, 0.16] },
+  inclina: { frente: 0.034, tope: 0.38, eje: 1.1 }, // el cuerpo se acuesta hacia donde va (rad por m/s)
+  chorro: { largo: 2.1, ancho: 0.09, abre: 1.5, halo: 0.42 },
+  pose: 0.3, piernas: 0.55,                       // fracción del clip de salto quieta volando (rodillas ~125°) y cuánto se estiran hacia la pose base
+};
+const vuelo = { activo: false, empuje: 0, comb: VUELO.combustible, espera: 0, apagado: 0, sost: -1, aireAlApretar: false,
+  uso: false, mira: 0, quemaT: 0, tos: 0, verBarra: 0, posePuesta: false, piernas: 0, trabado: false, incX: 0, incZ: 0 };
+window.vueloFuego = { reemplazaChorro: !clasico('vuelo'), estado: vuelo };
+
+// ---- Chorros: un cono abierto por pie, afinado y movido en el shader. Sirve para vos y para el rival (duelo). ----
+const geoChorroVuelo = new THREE.CylinderGeometry(1, 1, 1, 14, 10, true);
+geoChorroVuelo.translate(0, -0.5, 0); // de 0 (boquilla, en el pie) a -1 (punta)
+const matChorroVuelo = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, side: THREE.DoubleSide,
+  // Color ya multiplicado por la opacidad (como las bocanadas): lo caliente suma luz sin lavar todo.
+  blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+  uniforms: { tiempo, uEmpuje: { value: 0 }, uAncho: { value: VUELO.chorro.ancho }, uAbre: { value: VUELO.chorro.abre } },
+  vertexShader: 'uniform float tiempo, uAncho, uAbre; varying float u, ang, f, sem;' + RUIDO_GLSL + `
+    void main(){
+      u = -position.y; ang = atan(position.z, position.x);
+      sem = modelMatrix[3].x * 3.1 + modelMatrix[3].z * 1.7;
+      float r = uAncho * (1.0 + uAbre * u * (1.0 - u * 0.55));
+      float ondea = ruidoS(vec3(u * 5.0 - tiempo * 9.0, sem, 0.0)) - 0.5;
+      vec3 p = vec3(position.x * r, position.y, position.z * r);
+      p.xz += vec2(ondea, ruidoS(vec3(sem, u * 4.0 - tiempo * 8.0, 3.0)) - 0.5) * 0.09 * u;
+      vec4 mv = modelViewMatrix * vec4(p, 1.0);
+      vec3 n = normalize(normalMatrix * vec3(position.x, 0.0, position.z));
+      f = abs(dot(n, normalize(-mv.xyz)));
+      gl_Position = projectionMatrix * mv; }`,
+  fragmentShader: 'uniform float tiempo, uEmpuje; varying float u, ang, f, sem;' + RUIDO_GLSL + `
+    void main(){
+      float n = ruidoS(vec3(ang * 1.6 + sem, u * 7.0 - tiempo * 16.0, tiempo * 2.0));
+      float n2 = ruidoS(vec3(ang * 3.1 - sem, u * 13.0 - tiempo * 23.0, 1.7));
+      float borde = smoothstep(0.05, 0.5, f + (n - 0.5) * 0.5);
+      float largo = 1.0 - smoothstep(0.35, 1.0, u + (n2 - 0.5) * 0.55);
+      float lengua = smoothstep(u * 0.95 - 0.2, u * 0.95 + 0.16, n * 0.55 + n2 * 0.45 + 0.12);
+      float a = borde * largo * mix(1.0, lengua, smoothstep(0.2, 0.6, u)) * uEmpuje;
+      if (a < 0.003) discard;
+      float nucleo = smoothstep(0.7, 0.95, f) * (1.0 - smoothstep(0.0, 0.55, u));
+      float calor = clamp(f * (1.0 - u) + (n - 0.5) * 0.3, 0.0, 1.0);
+      vec3 c = mix(vec3(1.3, 0.18, 0.02), vec3(2.4, 0.8, 0.1), smoothstep(0.15, 0.5, calor));
+      c = mix(c, vec3(3.0, 2.2, 1.1), smoothstep(0.55, 0.85, calor));
+      c = mix(c, vec3(3.4, 3.1, 2.6), nucleo);
+      gl_FragColor = vec4(c * a, a * 0.5);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`,
+});
+// Brillo en el piso: luz falsa (no suma luces: cambiar la cantidad de luces recompila todos los materiales).
+const matBrilloVuelo = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+  uniforms: { uFuerza: { value: 0 } },
+  vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `uniform float uFuerza; varying vec2 vUv;
+    void main(){ float r = length(vUv - 0.5) * 2.0; float a = pow(max(0.0, 1.0 - r), 2.4) * uFuerza;
+      gl_FragColor = vec4(vec3(1.0, 0.42, 0.1) * a, 1.0);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`,
+});
+const geoBrilloVuelo = new THREE.PlaneGeometry(1, 1); geoBrilloVuelo.rotateX(-Math.PI / 2);
+// Halo en cada boquilla: el punto blanco-amarillo que se ve de lejos (aditivo, pasa el bloom).
+const texHaloVuelo = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d');
+  const g = x.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.18, 'rgba(255,240,200,0.9)'); g.addColorStop(0.45, 'rgba(255,150,60,0.35)'); g.addColorStop(1, 'rgba(255,90,20,0)');
+  x.fillStyle = g; x.fillRect(0, 0, 64, 64); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+})();
+const matHaloVuelo = new THREE.SpriteMaterial({ map: texHaloVuelo, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
+matHaloVuelo.color.setRGB(2.2, 1.0, 0.32);
+
+const ABAJO_V = new THREE.Vector3(0, -1, 0);
+function crearChorros() {
+  const mat = matChorroVuelo.clone(); mat.uniforms.tiempo = tiempo; // mismo programa; empuje propio
+  const pies = [0, 1].map(() => { const m = new THREE.Mesh(geoChorroVuelo, mat); m.frustumCulled = false; m.renderOrder = 6; escena.add(m); return m; });
+  const brillo = new THREE.Mesh(geoBrilloVuelo, matBrilloVuelo.clone()); brillo.renderOrder = 2; brillo.frustumCulled = false; escena.add(brillo);
+  const matH = matHaloVuelo.clone();
+  const halos = [0, 1].map(() => { const s = new THREE.Sprite(matH); s.renderOrder = 7; s.frustumCulled = false; escena.add(s); return s; });
+  const c = { pies, mat, brillo, halos, matH, empuje: 0, boq: [V(), V()], dir: V(0, -1, 0), t: Math.random() * 9 };
+  esconderChorros(c);
+  return c;
+}
+function esconderChorros(c) { for (const m of [...c.pies, ...c.halos]) m.position.set(0, -60, 0); c.brillo.position.set(0, -60, 0); c.mat.uniforms.uEmpuje.value = 0; c.matH.opacity = 0; }
+// Pone los chorros: boquillas (mundo), empuje 0-1, piso de abajo y velocidad (inclina la llama hacia atrás).
+function ponerChorros(c, izq, der, empuje, pisoY, vel, dt) {
+  c.empuje = empuje; c.t += dt;
+  if (empuje < 0.02) { esconderChorros(c); return; }
+  c.dir.set(-vel.x * 0.035, -1, -vel.z * 0.035).normalize();
+  const C = VUELO.chorro;
+  [izq, der].forEach((b, i) => {
+    const m = c.pies[i];
+    c.boq[i].copy(b);
+    const alto = Math.max(0.05, b.y - pisoY);
+    const titila = 0.88 + 0.12 * Math.sin(c.t * 37 + i * 2.1) * Math.sin(c.t * 23.7 + i);
+    const largo = Math.min(C.largo * (0.5 + 0.5 * empuje) * titila, alto + 0.08);
+    m.position.copy(b); m.quaternion.setFromUnitVectors(ABAJO_V, c.dir); m.scale.set(1, largo, 1);
+    const h = c.halos[i]; h.position.copy(b).addScaledVector(c.dir, 0.1); h.scale.setScalar(C.halo * (0.6 + 0.4 * empuje) * titila);
+  });
+  c.matH.opacity = Math.min(1, empuje * 1.1);
+  c.mat.uniforms.uEmpuje.value = Math.min(1, empuje * 1.15);
+  const medio = izq.y < der.y ? izq : der, alto = medio.y - pisoY;
+  const b = c.brillo, k = empuje / (1 + alto * 0.45);
+  b.position.set((izq.x + der.x) / 2, pisoY + 0.035, (izq.z + der.z) / 2);
+  b.scale.setScalar(1.4 + alto * 0.5); b.material.uniforms.uFuerza.value = Math.min(1.6, k * 1.8);
+}
+// Lenguas, salpicado en el piso y brasas: usa las bocanadas del lanzallamas (61) y las chispas (60).
+function lenguasChorros(c, dt, vel, pisoY, ritmo = 1) {
+  if (c.empuje < 0.15) return;
+  const b0 = c.boq[0], alto = (b0.y + c.boq[1].y) / 2 - pisoY;
+  // lenguas que se quedan un poco atrás del que vuela: al avanzar arman la estela
+  c.lenguas = (c.lenguas || 0) + dt * 60 * c.empuje * ritmo;
+  while (c.lenguas >= 1) {
+    c.lenguas--;
+    const b = c.boq[Math.random() < 0.5 ? 0 : 1], sp = al(6, 10);
+    const v = V(c.dir.x * sp + al(-0.7, 0.7) + vel.x * 0.55, c.dir.y * sp, c.dir.z * sp + al(-0.7, 0.7) + vel.z * 0.55);
+    const vida = Math.min(al(0.16, 0.32), Math.max(0.04, (alto - 0.1) / sp));
+    bocanada(V(b.x, b.y - al(0.05, 0.3), b.z), v, { tam: al(0.13, 0.26), vida, alfa: 0.95 });
+  }
+  // humo leve: marca el camino del vuelo
+  c.humo = (c.humo || 0) + dt * 13 * Math.max(0, c.empuje - 0.3) * ritmo;
+  while (c.humo >= 1) {
+    c.humo--;
+    const b = c.boq[Math.random() < 0.5 ? 0 : 1];
+    emitir(1, V(b.x, b.y - al(0.5, 1.2), b.z), { color: 0x4a4440, tam: 0.3, vida: 1.3, vel: 0.35, sube: 0.45, alfa: 0.16, crece: 1.3, radio: 0.15 });
+  }
+  if (alto < 3.2) { // el chorro pega en el piso: se abre en lenguas bajas y levanta polvo
+    const cerca = 1 - alto / 3.2;
+    c.salpica = (c.salpica || 0) + dt * 34 * c.empuje * cerca * ritmo;
+    const cx = (b0.x + c.boq[1].x) / 2, cz = (b0.z + c.boq[1].z) / 2;
+    while (c.salpica >= 1) {
+      c.salpica--;
+      const a = Math.random() * Math.PI * 2, r = al(3, 7) * (0.6 + 0.4 * cerca);
+      bocanada(V(cx, pisoY + 0.12, cz), V(Math.cos(a) * r, al(0.4, 1.4), Math.sin(a) * r), { tam: al(0.2, 0.38), vida: al(0.16, 0.3), alfa: 0.85 });
+      if (Math.random() < 0.18) emitir(1, V(cx, pisoY + 0.1, cz), { ...POLVO, vel: 2.5, sube: 0.6, radio: 0.4, tam: 0.3, vida: 0.9 });
+    }
+  }
+  c.brasas = (c.brasas || 0) + dt * 10 * c.empuje * ritmo;
+  while (c.brasas >= 1) { c.brasas--; destello(1, c.boq[Math.random() < 0.5 ? 0 : 1], { ...BRASA, vel: 2.4, sube: -2.5, vida: 0.6 }); }
+}
+
+// Piernas de vuelo: el clip de salto tiene las rodillas dobladas; volando se estiran hacia la pose base del modelo
+// (sacada de boneInverses del esqueleto, sin tocar el clip). Vale para tu cuerpo y para el del rival.
+function piernasBase(raiz) {
+  let sk = null; raiz.traverse(o => { if (!sk && o.isSkinnedMesh) sk = o.skeleton; });
+  if (!sk) return [];
+  const out = [];
+  for (const n of ['LeftUpLeg', 'LeftLeg', 'RightUpLeg', 'RightLeg']) {
+    const i = sk.bones.findIndex(b => b.name.endsWith(n)); if (i < 0) continue;
+    const b = sk.bones[i], pi = sk.bones.indexOf(b.parent);
+    const mundo = sk.boneInverses[i].clone().invert();
+    const local = pi >= 0 ? sk.boneInverses[pi].clone().multiply(mundo) : mundo;
+    const q = new THREE.Quaternion(); local.decompose(V(), q, V());
+    out.push({ b, q, sube: n.includes('Up') });
+  }
+  return out;
+}
+// Acuesta el cuerpo hacia donde va, girando a la altura de la cadera (vx, vz en el mundo; k = 0-1).
+const _ejeInc = V(), _qInc = new THREE.Quaternion(), _pInc = V();
+function inclinarCuerpo(raiz, est, vx, vz, k, dt) {
+  const I = VUELO.inclina, r = Math.hypot(vx, vz), a = Math.min(I.tope, r * I.frente) * k;
+  const mx = r > 0.05 ? vz / r * a : 0, mz = r > 0.05 ? -vx / r * a : 0, s = Math.min(1, dt * 5);
+  est.incX += (mx - est.incX) * s; est.incZ += (mz - est.incZ) * s;
+  const ang = Math.hypot(est.incX, est.incZ); if (ang < 0.003) return;
+  est.inclinado = true;
+  _ejeInc.set(est.incX / ang, 0, est.incZ / ang); _qInc.setFromAxisAngle(_ejeInc, ang);
+  _pInc.set(0, I.eje, 0).applyQuaternion(_qInc);
+  raiz.position.x -= _pInc.x; raiz.position.y += I.eje - _pInc.y; raiz.position.z -= _pInc.z;
+  raiz.quaternion.premultiply(_qInc); raiz.updateMatrixWorld(true);
+}
+function estirarPiernas(raiz, k) {
+  if (!raiz || k <= 0.001) return;
+  const L = raiz.userData.piernasVuelo || (raiz.userData.piernasVuelo = piernasBase(raiz));
+  for (const p of L) p.b.quaternion.slerp(p.q, k);
+  for (const p of L) if (p.sube) p.b.updateMatrixWorld(true);
+}
+
+// Boquillas de tus pies: huesos del guerrero (también anima oculto en primera persona); si no cargó, al lado del cuerpo.
+const _pieA = V(), _pieB = V(), _pieT = V();
+function boquillasYo(izq, der) {
+  const g = window.guerrero, H = g && g.huesos;
+  if (H && H.LeftFoot && H.RightFoot) {
+    const una = (lado, sale) => {
+      H[lado + 'Foot'].getWorldPosition(_pieA);
+      if (H[lado + 'ToeBase']) { H[lado + 'ToeBase'].getWorldPosition(_pieT); _pieA.lerp(_pieT, 0.35); }
+      sale.copy(_pieA); sale.y -= 0.05;
+    };
+    una('Left', izq); una('Right', der);
+    // en el piso del clip los pies pueden quedar más abajo que tu cuerpo: nunca bajo los pies reales
+    const pies = camara.position.y - 1.7;
+    if (izq.y < pies - 0.4 || der.y < pies - 0.4 || izq.y > pies + 1.2) { izq.set(0, 0, 0); der.set(0, 0, 0); }
+    else return;
+  }
+  const s = Math.sin(camara.rotation.y), c = Math.cos(camara.rotation.y), y = camara.position.y - 1.66;
+  izq.set(camara.position.x - c * 0.13, y, camara.position.z + s * 0.13);
+  der.set(camara.position.x + c * 0.13, y, camara.position.z - s * 0.13);
+}
+
+// ---- Pantalla: en primera persona no ves tus pies, así que las llamas lamen el borde de abajo; y la barra junto a la mira ----
+const matPieVuelo = new THREE.ShaderMaterial({
+  transparent: true, depthWrite: false, depthTest: false,
+  blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
+  uniforms: { tiempo, uEmpuje: { value: 0 }, uCorre: { value: 0 } },
+  vertexShader: 'varying vec2 q; void main(){ q = vec2(position.x * 2.0, position.y + 0.5); gl_Position = vec4(position.x * 2.0, -1.0 + (position.y + 0.5) * 0.62, 0.0, 1.0); }',
+  fragmentShader: 'uniform float tiempo, uEmpuje, uCorre; varying vec2 q;' + RUIDO_GLSL + `
+    void main(){
+      float x = q.x + uCorre * q.y;
+      float n = ruidoS(vec3(x * 7.0, q.y * 1.5 - tiempo * 3.0, tiempo * 0.8)) * 0.6 + ruidoS(vec3(x * 17.0, q.y * 3.4 - tiempo * 6.0, 4.0)) * 0.4;
+      float lados = 0.42 + 0.58 * smoothstep(0.12, 0.95, abs(q.x));  // más alto en los costados: el centro queda limpio para apuntar
+      float h = q.y / max(0.05, lados * (0.35 + 0.65 * uEmpuje));
+      float f = n * 1.35 - h * 1.15;
+      float a = smoothstep(0.02, 0.16, f) * uEmpuje * 0.85;
+      if (a < 0.004) discard;
+      vec3 c = mix(vec3(0.75, 0.07, 0.01), vec3(1.15, 0.3, 0.03), smoothstep(0.06, 0.28, f));
+      c = mix(c, vec3(1.5, 0.8, 0.16), smoothstep(0.34, 0.75, f));
+      gl_FragColor = vec4(c * a, a * 0.8);
+      #include <tonemapping_fragment>
+      #include <colorspace_fragment>
+    }`,
+});
+const pieVuelo = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), matPieVuelo);
+pieVuelo.frustumCulled = false; pieVuelo.renderOrder = 30; camara.add(pieVuelo);
+const barraVuelo = document.createElement('div');
+barraVuelo.style.cssText = 'position:fixed;width:76px;height:5px;margin:30px 0 0 -38px;border-radius:3px;background:#000a;box-shadow:0 0 0 1px #ffffff55,0 0 6px #ff6a0066;pointer-events:none;opacity:0;overflow:hidden;left:50%;top:50%';
+const llenoVuelo = document.createElement('div');
+llenoVuelo.style.cssText = 'height:100%;width:100%;border-radius:3px;background:linear-gradient(90deg,#ff3d12,#ff9a1f,#ffe7a0)';
+barraVuelo.appendChild(llenoVuelo);
+document.body.appendChild(barraVuelo);
+
+if (!clasico('vuelo')) {
+  AYUDAS.fuego = 'Espacio sostenido: volar con fuego en los pies (6 segundos; se recarga en el piso) · WASD: manejar en el aire<br>' + AYUDAS.fuego;
+  BUCLES_GRABADOS.vueloFuego = ['3322', 0.55, 1.05]; // turbina de fuego: la misma llama, más grave
+  const chorrosYo = crearChorros();
+  const boqI = V(), boqD = V();
+  const pisoAbajo = () => pisoTotal(camara.position.x, camara.position.z, camara.position.y - 1.7);
+  const puedeVolar = () => elemento === 'fuego' && !window.enMenu && !caido && !derriboYo && !(aturdidoYo > 0) &&
+    !(typeof trepa !== 'undefined' && trepa) && !(typeof elevacion !== 'undefined' && elevacion.elevado) &&
+    !(typeof remoYo !== 'undefined' && remoYo && !remoYo.suelta); // atrapado en el remolino del rival, Espacio zafa
+
+  function prender(alto) {
+    vuelo.activo = true; vuelo.uso = true;
+    if (alto < 1.3) { // despegue desde el piso: aro de llamas y polvo
+      const p = V(camara.position.x, pisoAbajo() + 0.1, camara.position.z);
+      for (let i = 0; i < 22; i++) { const a = i / 22 * Math.PI * 2; bocanada(p, V(Math.cos(a) * al(5, 8), al(0.3, 1), Math.sin(a) * al(5, 8)), { tam: al(0.28, 0.45), vida: al(0.22, 0.34), alfa: 0.9 }); }
+      emitir(14, p, { ...POLVO, vel: 4, sube: 0.8, radio: 0.6 });
+      destello(16, p, { ...BRASA, vel: 4, sube: 2 });
+      son('explosionFuego', p, 0.35);
+      if (typeof despegar === 'function') despegar(0.45);
+    }
+    son('lanzallamas', null, 0.55);
+  }
+  function toser() { // se acabó el combustible o te pegaron: tres bocanadas cortas y se apaga
+    vuelo.tos = 0.45; vuelo.trabado = true;
+    for (let i = 0; i < 8; i++) bocanada(boqI.clone().lerp(boqD, Math.random()), V(al(-1, 1), -al(2, 5), al(-1, 1)), { tam: al(0.2, 0.35), vida: al(0.2, 0.35), alfa: 0.7 });
+    emitir(8, boqI.clone().lerp(boqD, 0.5), { color: 0x3a3330, tam: 0.3, vel: 1, sube: 0.6, alfa: 0.5, vida: 1, crece: 0.8 });
+    son('lanzallamas', null, 0.25);
+  }
+  function estallidoAlCaer(vel) {
+    const A = VUELO.aterriza, k = Math.min(1, Math.max(0, (vel - A.vel) / 12));
+    const p = V(camara.position.x, pisoAbajo() + 0.15, camara.position.z), radio = A.radio[0] + (A.radio[1] - A.radio[0]) * k;
+    if (!replicandoAhora()) herirZona(p, radio, A.danio[0] + (A.danio[1] - A.danio[0]) * k, { quema: 2 + k * 2, fuerza: A.fuerza[0] + (A.fuerza[1] - A.fuerza[0]) * k, sube: 2 + 3 * k });
+    for (let i = 0; i < 34; i++) { const a = i / 34 * Math.PI * 2 + al(-0.05, 0.05), r = al(7, 11) * (0.7 + 0.5 * k); bocanada(p, V(Math.cos(a) * r, al(0.5, 2), Math.sin(a) * r), { tam: al(0.35, 0.6), vida: al(0.25, 0.42), alfa: 0.95 }); }
+    for (let i = 0; i < 10; i++) bocanada(p, V(al(-1.5, 1.5), al(5, 9), al(-1.5, 1.5)), { tam: al(0.4, 0.7), vida: al(0.3, 0.5), alfa: 0.9 });
+    destello(26, p, { ...BRASA, vel: 7, sube: 4 });
+    emitir(Math.round(16 + 20 * k), p, { ...POLVO, vel: 5 + 3 * k, sube: 1, radio: 1 });
+    sacudida = Math.max(sacudida, 0.12 + 0.12 * k);
+    son('explosionFuego', p, 0.7 + 0.3 * k);
+    vuelo.uso = false;
+  }
+
+  const pasoAgilSinVuelo = pasoAgil;
+  pasoAgil = (dt, piso) => {
+    const sost = !!teclas.Space, enAire = !agil.enPiso;
+    if (sost && vuelo.sost < 0) { vuelo.sost = 0; vuelo.aireAlApretar = enAire && agil.sinPiso > 0.05; }
+    else if (sost) vuelo.sost += dt;
+    else { vuelo.sost = -1; vuelo.trabado = false; } // tras apagarse hay que soltar y volver a apretar
+    vuelo.apagado = Math.max(0, vuelo.apagado - dt); vuelo.tos = Math.max(0, vuelo.tos - dt);
+    const alto = camara.position.y - piso;
+    const puede = puedeVolar() && !replicandoAhora();
+    const quiere = puede && sost && (enAire || vuelo.activo) && (vuelo.aireAlApretar || vuelo.sost >= VUELO.enciende) &&
+      vuelo.comb > 0 && vuelo.apagado <= 0 && !vuelo.trabado;
+    if (quiere && !vuelo.activo) prender(alto);
+    if (!quiere && vuelo.activo) { vuelo.activo = false; if (vuelo.comb <= 0 || vuelo.apagado > 0) toser(); }
+    if (vuelo.activo) {
+      const [t0, t1] = VUELO.techo;
+      const meta = alto < t0 ? VUELO.sube : alto < t1 ? VUELO.sube * (1 - (alto - t0) / (t1 - t0)) : -VUELO.baja * Math.min(1, (alto - t1) / 2);
+      const v = velY + (meta - velY) * (1 - Math.exp(-VUELO.acelera * dt));
+      agil.propio = false; agil.saltando = false; agil.lanzado = 0;
+      // pasoAgil le resta la gravedad de AGIL.otros: se la sumo antes para que quede v
+      const gS = AGIL.otros[0], gB = AGIL.otros[1];
+      velY = v + (v + gS * dt > 0 ? gS : gB) * dt;
+      vuelo.comb = Math.max(0, vuelo.comb - dt);
+    }
+    const enAireAntes = !agil.enPiso, velAntes = velY;
+    pasoAgilSinVuelo(dt, piso);
+    if (enAireAntes && agil.enPiso) { // aterrizó
+      if (vuelo.uso && elemento === 'fuego' && -velAntes > VUELO.aterriza.vel) estallidoAlCaer(-velAntes);
+      vuelo.uso = false;
+    }
+    if (agil.enPiso) {
+      vuelo.espera += dt;
+      if (vuelo.espera > VUELO.espera) vuelo.comb = Math.min(VUELO.combustible, vuelo.comb + VUELO.combustible / VUELO.llena * dt);
+    } else vuelo.espera = 0;
+    vuelo.empuje += ((vuelo.activo ? 1 : 0) - vuelo.empuje) * Math.min(1, dt * (vuelo.activo ? 12 : 9));
+  };
+
+  // Control en el aire: AGIL se pone antes del movimiento de 90-bucle (pasoAgil de 59-andar-aire lo vuelve a la base;
+  // por las dudas, lo que puse lo saco yo cuando dejo de volar).
+  const AGIL_ANTES_VUELO = { aire: AGIL.aire, caminar: AGIL.caminar, correr: AGIL.correr };
+  let puseAgil = null;
+  // Gancho: leerCara corre en cada cuadro justo después de leer la mano y antes de mover (las pruebas anulan pasoSinCamara).
+  const leerCaraSinVuelo = leerCara;
+  leerCara = dt => {
+    leerCaraSinVuelo(dt);
+    const quiero = elemento !== 'fuego' || agil.enPiso ? null
+      : vuelo.activo ? { aire: VUELO.aire, caminar: VUELO.caminar, correr: VUELO.correr } : vuelo.uso ? { aire: VUELO.caida } : null;
+    if (puseAgil) for (const k in puseAgil) if (AGIL[k] === puseAgil[k] && !(quiero && k in quiero)) AGIL[k] = AGIL_ANTES_VUELO[k];
+    if (quiero) Object.assign(AGIL, quiero);
+    puseAgil = quiero;
+  };
+
+  const reiniciarSinVuelo = reiniciarCombate;
+  reiniciarCombate = function () {
+    Object.assign(vuelo, { activo: false, empuje: 0, comb: VUELO.combustible, espera: 0, apagado: 0, uso: false, mira: 0, tos: 0, trabado: !!teclas.Space });
+    return reiniciarSinVuelo.apply(this, arguments);
+  };
+
+  // Un golpe fuerte en el aire apaga los chorros un segundo.
+  const danioJugadorSinVuelo = danioJugador;
+  danioJugador = (n, desde) => {
+    const r = danioJugadorSinVuelo(n, desde);
+    if (vuelo.activo && n >= VUELO.apaga.golpe) { vuelo.apagado = VUELO.apaga.dura; vuelo.activo = false; toser(); }
+    return r;
+  };
+
+  // IA: los de cuerpo a cuerpo no se quedan debajo del que vuela (lo esperan alrededor); se mueve después del resto.
+  const moverEnemigoSinVuelo = moverEnemigo;
+  moverEnemigo = (e, i, dt) => {
+    moverEnemigoSinVuelo(e, i, dt);
+    if (!e || e.vida <= 0 || !vuelo.uso || agil.enPiso || (typeof duelo !== 'undefined' && duelo.activo)) return;
+    if (e.tipo === 'tirador' || e.tipo === 'maestro' || e.aturdido > 0 || e.derribo) return;
+    const p = e.g.position, dx = p.x - camara.position.x, dz = p.z - camara.position.z, d = Math.hypot(dx, dz) || 0.01;
+    if (d < 4.5 && camara.position.y - 1.7 - p.y > 2) { const s = (4.5 - d) * 2.2 * dt; p.x += dx / d * s; p.z += dz / d * s; }
+  };
+
+  // Los chorros se ubican después de animar el cuerpo (window.pasoBrazos corre al empezar dibujar): con los huesos de
+  // este cuadro y no del anterior, que a 12 m/s dejaba la llama 20 cm atrás de los pies.
+  let chorrosCuadro = -1;
+  function chorrosDespuesDelCuerpo(dt) {
+    if (chorrosCuadro === tiempo.value) return; chorrosCuadro = tiempo.value;
+    const fuego = elemento === 'fuego', pisoY = pisoAbajo();
+    vuelo.piernas += ((vuelo.posePuesta ? VUELO.piernas : 0) - vuelo.piernas) * Math.min(1, dt * 8);
+    if (window.guerrero && vuelo.piernas > 0.01) estirarPiernas(window.guerrero.raiz, vuelo.piernas);
+    if (window.guerrero) inclinarCuerpo(window.guerrero.raiz, vuelo, velPiso.x, velPiso.z, fuego ? vuelo.empuje : 0, dt);
+    boquillasYo(boqI, boqD);
+    const vel = V(velPiso.x, velY, velPiso.z);
+    const titileo = vuelo.tos > 0 ? (Math.sin(vuelo.tos * 60) > 0 ? 0.6 : 0.1) : 1;
+    ponerChorros(chorrosYo, boqI, boqD, fuego ? vuelo.empuje * titileo : 0, pisoY, vel, dt);
+    if (fuego && !window.enMenu) lenguasChorros(chorrosYo, dt, vel, pisoY);
+  }
+  function engancharCuerpo() {
+    const pb = window.pasoBrazos;
+    if (typeof pb !== 'function' || pb.conChorros) return;
+    const nuevo = dt => {
+      // 37-guerrero solo repone el giro en y: la inclinación del cuadro anterior la saco yo antes de que anime
+      if (vuelo.inclinado && window.guerrero) { window.guerrero.raiz.rotation.x = window.guerrero.raiz.rotation.z = 0; vuelo.inclinado = false; }
+      pb(dt); chorrosDespuesDelCuerpo(dt);
+    };
+    nuevo.conChorros = true; window.pasoBrazos = nuevo;
+  }
+
+  const orbesVistos = new WeakSet();
+  const pasoCombateSinVuelo = pasoCombate;
+  pasoCombate = dt => {
+    pasoCombateSinVuelo(dt);
+    const fuego = elemento === 'fuego';
+    engancharCuerpo();
+    if (typeof window.pasoBrazos !== 'function') chorrosDespuesDelCuerpo(dt); // sin cuerpo cargado
+    // quema a quien queda justo abajo (pasa por herir: en el duelo le llega al rival)
+    vuelo.quemaT -= dt;
+    if (fuego && vuelo.activo && vuelo.quemaT <= 0 && !replicandoAhora()) {
+      vuelo.quemaT = VUELO.quema.cada;
+      const Q = VUELO.quema, pie = camara.position.y - 1.7;
+      for (const e of enemigos) {
+        if (e.vida <= 0) continue;
+        const p = e.g.position;
+        if (Math.hypot(p.x - boqI.x, p.z - boqI.z) < Q.radio && p.y < pie && pie - p.y < Q.alto) herir(e, Q.danio, { quema: Q.quema });
+      }
+    }
+    // los tiradores le adelantan el tiro al que vuela (sin esto, volar sería no recibir nada)
+    if (fuego && vuelo.uso && !agil.enPiso) {
+      for (const o of orbes) {
+        if (orbesVistos.has(o)) continue; orbesVistos.add(o);
+        if (o.g || o.roca || !o.v || !o.m) continue;
+        const rapidez = o.v.length(), meta = camara.position.clone(); meta.y -= 0.35;
+        const t = meta.distanceTo(o.m.position) / Math.max(1, rapidez);
+        meta.x += velPiso.x * t * 0.85; meta.y += velY * t * 0.6; meta.z += velPiso.z * t * 0.85;
+        o.v.copy(meta.sub(o.m.position).normalize().multiplyScalar(rapidez));
+      }
+    } else for (const o of orbes) orbesVistos.add(o);
+    // sonido de turbina
+    if (typeof au !== 'undefined' && au && !mudo) bucle('vueloFuego', fuego ? vuelo.empuje * (0.55 + 0.12 * Math.sin(tiempo.value * 31)) : 0, typeof grave !== 'undefined' ? grave : null, 'lowpass', 420);
+    // pantalla: llamas abajo en primera persona y la barra junto a la mira
+    const tercera = window.cuerpoGuerrero && !window.cuerpoGuerrero.primera();
+    matPieVuelo.uniforms.uEmpuje.value = fuego && !tercera ? vuelo.empuje * (vuelo.tos > 0 ? 0.6 : 1) : 0;
+    const yawP = camara.rotation.y, deLado = velPiso.x * Math.cos(yawP) - velPiso.z * Math.sin(yawP);
+    matPieVuelo.uniforms.uCorre.value += (deLado * 0.09 - matPieVuelo.uniforms.uCorre.value) * Math.min(1, dt * 6);
+    vuelo.verBarra = fuego && (vuelo.activo || vuelo.comb < VUELO.combustible - 0.01) ? 1 : Math.max(0, vuelo.verBarra - dt * 2);
+    barraVuelo.style.opacity = vuelo.verBarra.toFixed(2);
+    if (vuelo.verBarra > 0) {
+      const mira = document.getElementById('mira');
+      if (mira) { barraVuelo.style.left = mira.style.left || '50%'; barraVuelo.style.top = mira.style.top || '50%'; }
+      const q = vuelo.comb / VUELO.combustible;
+      llenoVuelo.style.width = (q * 100).toFixed(1) + '%';
+      llenoVuelo.style.opacity = q < 0.2 && vuelo.activo ? (Math.sin(tiempo.value * 24) > 0 ? '1' : '0.35') : '1';
+    }
+    // tercera persona: el guerrero queda en una pose de vuelo (el clip de salto quieto)
+    const g = window.guerrero, a = g && g.acc && g.acc.salto;
+    if (a) {
+      if (fuego && vuelo.activo && g.unaNombre === 'salto') {
+        const meta = a.getClip().duration * VUELO.pose;
+        a.timeScale = 0; a.time += (meta - a.time) * Math.min(1, dt * 6); vuelo.posePuesta = true;
+      } else if (vuelo.posePuesta) { a.timeScale = 1; vuelo.posePuesta = false; }
+    }
+  };
+
+  // Mira: después de 39-mira-altura, volando la vista baja lo justo para caer sobre alguien a ~10 m en el piso.
+  const pasoCombateConMira = pasoCombate;
+  pasoCombate = dt => {
+    pasoCombateConMira(dt);
+    const M = VUELO.mira, pisoY = pisoAbajo(), alto = camara.position.y - 1.7 - pisoY;
+    const volando = elemento === 'fuego' && !agil.enPiso && vuelo.uso;
+    const afloja = Math.min(1, Math.max(0, (apunte.y - M.afloja[1]) / (M.afloja[0] - M.afloja[1])));
+    const meta = volando && alto > M.libre ? Math.min(M.tope, Math.atan2(camara.position.y - (pisoY + M.pecho), M.lejos)) * Math.min(1, (alto - M.libre) / 2) * afloja : 0;
+    vuelo.mira += (meta - vuelo.mira) * Math.min(1, dt * 3);
+    if (vuelo.mira > 0.002 && miraAlto.alto < vuelo.mira) {
+      miraAlto.alto = vuelo.mira;
+      camara.rotation.x = -(miraAlto.alto + miraAlto.borde);
+    }
+  };
+}
+
+window.vueloInfo = () => ({ activo: vuelo.activo, empuje: +vuelo.empuje.toFixed(2), comb: +vuelo.comb.toFixed(2), uso: vuelo.uso,
+  alto: +(camara.position.y - 1.7 - pisoTotal(camara.position.x, camara.position.z, camara.position.y - 1.7)).toFixed(2),
+  velY: +velY.toFixed(2), mira: +(vuelo.mira * 180 / Math.PI).toFixed(1), grados: +(-camara.rotation.x * 180 / Math.PI).toFixed(1), apagado: vuelo.apagado });
 // --- El golpe común (mejora general, bloque 1): las mismas capas para los 4 elementos, con fuerza según la carga ---
 // KIT.golpe({ pos, dir, q, elem }): q de 0 (toque) a 1 (máximo). Un golpe chico hace un chasquido y una marquita; uno
 // enorme congela, sacude, patea la cámara, abre dos ondas, tira restos y deja el piso marcado. Todo sale de GOLPE.
@@ -14213,7 +14679,8 @@ const GUIA = {
     ['Surf de hielo', [], 'Sostené Espacio: patinás sobre hielo. Gasta agua (lejos de un estanque). Agua, piedra y aire lo rompen; el fuego lo derrite. El hielo que queda sirve de agua.', null, 'Espacio']] },
   fuego: { intro: 'El fuego nace de vos: no necesitás buscar nada. Es el que más lastima, pero cada poder fuerte tarda en volver.', g: [
     ['Combo: bola avivada', ['puno', 'palma'], 'Tirá la bola a través de tu muro de fuego: se aviva (+1 de carga). Si llega al máximo, sale la columna.'],
-    ['Moverse con fuego', ['palma'], 'Esquivar (Shift) deja una estela que quema. Espacio en el aire: chorro en los pies (segundo salto).'],
+    ['Volar', [], 'Sostené Espacio: sale fuego de los pies y subís; soltá para bajar. WASD maneja en el aire. Son 6 segundos y se recarga en el piso. Quema al que queda abajo y, si caés rápido, estalla al aterrizar.', null, 'Espacio'],
+    ['Moverse con fuego', ['palma'], 'Esquivar (Shift) deja una estela que quema.'],
     ['Bola de fuego', ['puno', 'palma'], 'Puño carga (hasta 3 s: más grande y más destructiva). Abrí la mano para tirarla. Cargada al máximo, donde pega se raja el piso y sube una columna de fuego de 14 m (recarga 9 s).'],
     ['Muro de fuego', ['v'], 'Hacé la V y mové la mano al costado: el muro es tan largo como el gesto.', 'costado'],
     ['Lanzallamas', ['partida', 'puno'], 'V partida lo enciende. Puño lo corta.'],
@@ -15215,6 +15682,74 @@ recibir = m => {
     else if (m.k === 'arbol') { const s = SAVIA.estado(m.id); if (s && s.z < 0.5) { s.x = Math.max(s.x, m.s); s.y = 1; } }
     else if (m.k === 'rompe') SAVIA.reventar(m.id, true);
   };
+}
+// --- Duelo del fuego: el rival ve tu vuelo. El empuje de los chorros viaja en la pose (`vf`, 0-1) junto con la versión
+// del juego (`ver`): si los dos tienen versiones distintas, avisa (un poder que el otro no conoce se perdía sin decir nada).
+{
+  const VERSION_JUEGO = (document.body.textContent.match(/versión (\d+\/\d+ [\d:]+)/) || [])[1] || '';
+  const cuerpoRedSinFuego = window.cuerpoRed;
+  window.cuerpoRed = () => {
+    const r = { ...((cuerpoRedSinFuego && cuerpoRedSinFuego()) || {}), ver: VERSION_JUEGO };
+    if (elemento === 'fuego' && vuelo.empuje > 0.02) r.vf = +vuelo.empuje.toFixed(2);
+    return r;
+  };
+
+  let chorros = null, empuje = 0, prendido = false, avisado = false;
+  const est = { incX: 0, incZ: 0, piernas: 0 }, izq = V(), der = V(), base = { G: null, p: V(), q: new THREE.Quaternion() };
+  const aviso = document.createElement('div');
+  aviso.style.cssText = 'position:fixed;left:50%;top:64px;transform:translateX(-50%);padding:8px 16px;border-radius:10px;background:#5a1408e6;color:#fff;font:600 15px sans-serif;display:none;z-index:30';
+  aviso.textContent = 'Tienen versiones distintas del juego: recarguen los dos con F5';
+  document.body.appendChild(aviso);
+
+  function pies(e, G) {
+    const H = G && G.huesos;
+    if (H && H.LeftFoot && H.RightFoot) {
+      H.LeftFoot.getWorldPosition(izq); H.RightFoot.getWorldPosition(der);
+      if (H.LeftToeBase) { izq.lerp(H.LeftToeBase.getWorldPosition(_pieT), 0.35); der.lerp(H.RightToeBase.getWorldPosition(_pieT), 0.35); }
+      izq.y -= 0.05; der.y -= 0.05; return;
+    }
+    const p = e.g.position, c = Math.cos(e.g.rotation.y) * 0.13, s = Math.sin(e.g.rotation.y) * 0.13;
+    izq.set(p.x - c, p.y + 0.05, p.z + s); der.set(p.x + c, p.y + 0.05, p.z - s);
+  }
+  function dibujarVueloRival(dt) {
+    const e = duelo.activo && duelo.rival, P = duelo.pose;
+    if (!e || !P) { if (chorros && empuje > 0) { empuje = 0; esconderChorros(chorros); } return; }
+    const meta = P.el === 'fuego' && !P.caido ? P.vf || 0 : 0, G = e.cuerpoG;
+    empuje += (meta - empuje) * Math.min(1, dt * 12); if (empuje < 0.02 && !meta) empuje = 0;
+    if (!chorros) { if (!empuje) return; chorros = crearChorros(); }
+    const pr = meta > 0.3;
+    if (pr && !prendido) son('lanzallamas', e.g.position, 0.6);
+    prendido = pr;
+    const vx = P.v ? P.v[0] : 0, vz = P.v ? P.v[1] : 0;
+    if (G && G.raiz) { // misma pose de vuelo que tu cuerpo: clip de salto quieto, piernas estiradas, acostado hacia donde va
+      if (base.G !== G) { base.G = G; base.p.copy(G.raiz.position); base.q.copy(G.raiz.quaternion); }
+      G.raiz.position.copy(base.p); G.raiz.quaternion.copy(base.q);
+      const a = G.acc && G.acc.salto;
+      if (a && G.unaNombre === 'salto') {
+        if (pr) { a.timeScale = 0; a.time += (a.getClip().duration * VUELO.pose - a.time) * Math.min(1, dt * 6); } else if (a.timeScale === 0) a.timeScale = 1;
+      }
+      est.piernas += ((pr ? VUELO.piernas : 0) - est.piernas) * Math.min(1, dt * 8);
+      if (est.piernas > 0.01) estirarPiernas(G.raiz, est.piernas);
+      const r = e.g.rotation.y, c = Math.cos(r), s = Math.sin(r); // la raíz cuelga de e.g: la velocidad va en su marco
+      inclinarCuerpo(G.raiz, est, vx * c - vz * s, vx * s + vz * c, empuje, dt);
+      e.g.updateMatrixWorld(true);
+    }
+    pies(e, G);
+    const pisoY = pisoTotal(e.g.position.x, e.g.position.z, e.g.position.y), vel = _pieV.set(vx, 0, vz);
+    ponerChorros(chorros, izq, der, empuje, pisoY, vel, dt);
+    if (empuje > 0.05) lenguasChorros(chorros, dt, vel, pisoY);
+  }
+  const _pieV = V();
+  const pasoCombateSinVueloRival = pasoCombate;
+  pasoCombate = dt => {
+    pasoCombateSinVueloRival(dt);
+    // después de animar los cuerpos (window.pasoBrazos corre al empezar a dibujar)
+    const pb = window.pasoBrazos;
+    if (typeof pb === 'function' && !pb.conRival) { const n = d => { pb(d); dibujarVueloRival(d || 0); }; n.conRival = n.conChorros = true; window.pasoBrazos = n; }
+    const distinta = duelo.activo && duelo.rival && duelo.pose && (duelo.pose.ver || '') !== VERSION_JUEGO;
+    if (distinta !== avisado) { avisado = distinta; aviso.style.display = distinta ? 'block' : 'none'; }
+  };
+  window.vueloRivalInfo = () => ({ empuje: +empuje.toFixed(2), vf: duelo.pose ? duelo.pose.vf || 0 : null, pies: [+izq.y.toFixed(2), +der.y.toFixed(2)], alto: duelo.rival ? +duelo.rival.g.position.y.toFixed(2) : null, version: VERSION_JUEGO, distinta: avisado });
 }
 // --- Duelo: remolino de aire (59-remolino-aire.js) ---
 // El que canaliza manda 'remolino' unas 8 veces por segundo (dónde está, hacia dónde mira, cuánto avanzó) y un último
