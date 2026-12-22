@@ -51,7 +51,7 @@
   <div id="barraMitad" style="position:absolute;left:50%;top:0;bottom:0;width:3px;margin-left:-1px;background:#fffc;display:none"></div>
   <div id="barraTexto" style="position:absolute;inset:0;text-align:center;font:bold 13px/22px sans-serif;color:#fff;text-shadow:0 0 4px #000"></div>
 </div>
-<div style="position:fixed;right:8px;bottom:6px;font:12px sans-serif;color:#fff;text-shadow:0 0 3px #000">versión 22/12 16:02 · fuego: volar + ráfaga (cerrar y abrir la mano rápido) + rayo nuevo (índice 1 s y abrir la mano) + sin congelones · agua: una sola masa viva (palma = latigazo, sostenida = manguera) · aire: medialunas + bola para andar (Shift sostenido) y planeo (Espacio sostenido al caer)</div>
+<div style="position:fixed;right:8px;bottom:6px;font:12px sans-serif;color:#fff;text-shadow:0 0 3px #000">versión 22/12 16:19 · fuego: volar + ráfaga (cerrar y abrir la mano rápido) + rayo nuevo (índice 1 s y abrir la mano) + lanzallamas de dos palmas (V de dos y dos) · agua: una sola masa viva (palma = latigazo, sostenida = manguera) · aire: medialunas + bola para andar (Shift sostenido) y planeo (Espacio sostenido al caer)</div>
 <canvas id="cam" width="320" height="240"></canvas>
 <script>
   const estado = document.getElementById('estado');
@@ -10351,6 +10351,7 @@ const cuantos = n => Math.max(1, Math.round(n * KIT.cant));
     render.shadowMap.autoUpdate = false; render.autoClear = true; render.setClearColor(0, 0); render.setRenderTarget(blanco); render.render(escArriba, camArriba);
     render.setRenderTarget(antesRT); render.autoClear = ac; render.shadowMap.autoUpdate = sm; render.setClearColor(_fondo, alf);
   };
+  KIT.calentarPasto = () => { const h = huellas.hasta; huellas.hasta = tiempo.value + 1; proximoPasto = -1; pintarPasto(); huellas.hasta = h; }; // lo llama 59-fuego-precarga.js: compila este material al abrir
   // tono: color de lo oscuro y de lo claro; con rojo > 1,2 la grieta queda encendida un rato. PASTO = [corta, tiñe]
   const TONOS = { tierra: [[0.085, 0.052, 0.032], [0.5, 0.36, 0.23]], fuego: [[0.022, 0.016, 0.014], [2.6, 0.62, 0.06]], agua: [[0.045, 0.085, 0.1], [0.5, 0.75, 0.85]], hielo: [[0.35, 0.55, 0.68], [0.86, 1.0, 1.12]], aire: [[0.12, 0.13, 0.08], [0.62, 0.78, 0.7]] };
   const PASTO = { impacto: [1, 0.35], grieta: [1, 0.3], quemado: [0.9, 1], mojado: [0.35, 0.35], escarcha: [0.35, 1], viento: [0.7, 0] };
@@ -13083,6 +13084,70 @@ if (!clasico('cometa')) {
   AYUDAS.fuego = AYUDAS.fuego.replace('Puño: cargar bola de fuego (cuanto más, más grande y destructiva) · abrir la mano: tirarla', 'Cerrar y abrir la mano: ráfaga de fuego, tan seguido como quieras · puño sostenido: la carga (más grande y destructiva)');
   window.cometaInfo = () => ({ vivos: pileta.filter(c => c.vivo).length, racha, tiros: lados, planes: planes.length, ultimo: +ultimoTiroF.toFixed(2) });
 }
+// --- Lanzallamas de dos palmas (22/12, "todo más espectacular") ---
+// Antes el chorro nacía en un punto entre las manos y, visto de punta (primera persona), era un copo en el medio de la
+// pantalla. Ahora sale uno de cada palma, los dos se enroscan y se juntan a DOSPALMAS.junta metros: desde tus ojos se ven las
+// dos lenguas yéndose de las manos a la mira. Además, el que se está quemando ahora arde a la vista.
+// Es solo de dónde sale y cómo se ve: daño, alcance, duración y recarga son los de siempre (el daño sigue a las llamas, 61).
+// Sirve igual para el rival del duelo (sale de las manos de su cuerpo). ?clasico=llamas vuelve al chorro de un punto.
+const DOSPALMAS = { junta: 8, giro: 1.5, flor: 46 };
+if (!clasico('llamas')) {
+  // Las llamas que se ven enormes por estar pegadas a la cámara se aclaran: si no, tapan justo a quien estás quemando. Es solo
+  // dibujo, y de lejos o en tercera persona no cambia nada.
+  { const v = matBoc.vertexShader, b = v.replace('m.xy += (eje', 'd.z *= 1.0 - 0.78 * smoothstep(0.07, 0.27, iDat.y / max(0.05, -m.z)); m.xy += (eje'); if (b === v) console.warn('llamas: no encontré dónde aclarar'); matBoc.vertexShader = b; matBoc.needsUpdate = true; }
+  // Una chispa chica que pasa pegada a la cámara se veía como un cuadrado blanco enorme: con tope de 2,2 % del alto de pantalla.
+  { const v = luzMat.vertexShader, b = v.replace('220.0)', 'mix(220.0, alto * 0.022, step(tam, 0.2)))'); if (b === v) console.warn('llamas: no encontré el tope de las chispas'); luzMat.vertexShader = b; luzMat.needsUpdate = true; }
+  const _l = V(), _g = V(), _k = V(), _v = V(), _r = V(), _u = V();
+  const palmaDe = m => m.mano.getWorldPosition(V()).lerp(m.dedos[1].getWorldPosition(_u), 0.6);
+  function palmas(estado) {
+    let d = null, i = null;
+    if (estado === bocaMia) { d = manoVisibleFuego('Right'); i = manoVisibleFuego('Left'); }
+    else { const e = duelo.activo && duelo.rival, H = e && estado === e.chorro && e.cuerpoG && e.cuerpoG.huesos; if (H && H.RightHand && H.LeftHand) { d = manoDeHuesos(H, 'Right'); i = manoDeHuesos(H, 'Left'); } }
+    const r = [d, i].filter(Boolean).map(palmaDe);
+    return r.length && r.every(p => isFinite(p.x + p.y + p.z)) ? r : null;
+  }
+  const antes = emitirLlama;
+  emitirLlama = function (estado, origen, dir, dt, fuerza, propio) {
+    const P = palmas(estado); if (!P) return antes.apply(this, arguments);
+    const suelta = bocanada; let n = 0;
+    // La cuenta de siempre (barrido, ritmo, velocidad); acá cada llama se muda a una palma y apunta al punto donde se juntan.
+    bocanada = (p, v, o) => {
+      const h = P[(n++ >> 1) % P.length]; // van de a dos: la llama y su lengua de la boca
+      _l.copy(h).sub(origen); _l.addScaledVector(dir, -_l.dot(dir));
+      const rap = v.length(), lado = _l.length();
+      p.sub(origen).add(h).addScaledVector(dir, 0.06);
+      v.addScaledVector(_l, -rap / DOSPALMAS.junta);
+      if (lado > 0.02) v.addScaledVector(_g.crossVectors(dir, _l).divideScalar(lado), DOSPALMAS.giro * (o.dano ? 1 : 0.4));
+      return suelta(p, v, o);
+    };
+    try { return antes.apply(this, arguments); } finally {
+      bocanada = suelta;
+      if (n) {
+        // La flor: llamas que se abren alrededor de cada palma y se las lleva el chorro.
+        for (const h of P) for (let c = dt * DOSPALMAS.flor * fuerza; c > Math.random(); c--) {
+          _r.randomDirection().addScaledVector(dir, -_r.dot(dir)).normalize();
+          suelta(_k.copy(h).addScaledVector(_r, 0.05), _v.copy(dir).multiplyScalar(al(3, 7)).addScaledVector(_r, al(1.2, 2.6)), { base: 0.05, tam: al(0.2, 0.36), vida: al(0.14, 0.26), alfa: 0.85, propio });
+        }
+      }
+    }
+  };
+  // Quemándose de verdad: `e.quema` (cualquier poder de fuego, 6 de daño por segundo) apenas se notaba; ahora el cuerpo arde
+  // mientras dura, y se ve cuándo se apaga. Con muchos a la vez cada uno larga menos llamas.
+  const pasoAntes = pasoCombate;
+  pasoCombate = function (dt) {
+    const r = pasoAntes.apply(this, arguments), arden = enemigos.filter(e => e.quema > 0 && e.vida > 0 && e.g);
+    for (const e of arden) {
+      const s = e.T.esc, c = pecho(e);
+      for (let q = dt * Math.min(34, 110 / arden.length) * Math.min(1, 0.25 + e.quema); q > Math.random(); q--) {
+        const a = al(0, 6.283), R = 0.28 * s;
+        bocanada(_k.set(c.x + Math.cos(a) * R, c.y + al(-0.9, 0.35) * s, c.z + Math.sin(a) * R), _v.set(al(-0.4, 0.4), al(1.6, 3.4), al(-0.4, 0.4)), { base: 0.1, tam: al(0.4, 0.8) * s, vida: al(0.3, 0.55), alfa: 0.9 });
+      }
+    }
+    return r;
+  };
+  const redondo = P => (P || []).map(p => p.toArray().map(x => +x.toFixed(2)));
+  window.llamasInfo = () => ({ rival: duelo.activo && duelo.rival && duelo.rival.chorro ? redondo(palmas(duelo.rival.chorro)) : [], palmas: redondo(palmas(bocaMia)), arden: enemigos.filter(e => e.quema > 0).length, vivas: geoBoc.instanceCount });
+}
 // --- Precarga de efectos (22/12, "mejora general de performance"). Medido con la bola al máximo: un cuadro congelado de 40 a
 // 200 ms por tiro. No era la lógica (0,2 ms): era la placa compilando los efectos en plena pelea. Dos arreglos, valen para los
 // cuatro elementos:
@@ -13144,6 +13209,7 @@ if (!clasico('precarga')) {
     try {
       destino.scissorTest = true; destino.scissor.set(0, 0, 1, 1); render.setRenderTarget(destino);
       render.render(escena, camara);
+      if (KIT.calentarPasto) KIT.calentarPasto(); // las marcas en el pasto se pintan aparte, fuera del compositor
       for (const p of compositor.passes) if (!p.enabled && p.fsQuad && p.material && !p.renderToScreen) { render.setRenderTarget(destino); p.fsQuad.material = p.material; p.fsQuad.render(render); }
     } catch (e) { console.warn('precarga', e); } finally {
       destino.scissorTest = false; destino.scissor.set(0, 0, destino.width, destino.height); render.setRenderTarget(t);
@@ -13151,16 +13217,36 @@ if (!clasico('precarga')) {
     }
   };
 
-  let hecho = false, ms = 0, msDibujo = 0;
-  const precargar = () => {
-    if (hecho) return; hecho = true;
-    const a = performance.now(); try { render.compile(escena, camara); } catch (e) { console.warn('precarga', e); } ms = performance.now() - a;
-    if (window.perfilInfo && perfilInfo().nivel === 'baja') return; // sin placa de video sería más lento que el tirón
-    setTimeout(() => { const b = performance.now(); calentar(); msDibujo = performance.now() - b; }, 1200); // mientras tanto compila en segundo plano
+  // Dos pasadas: todo lo del juego apenas abre (con el menú a la vista) y otra cuando llega el guerrero, que baja aparte y tarda;
+  // esa segunda encuentra casi todo hecho. Compila en segundo plano y dibuja cuando la placa terminó.
+  const pasadas = [], t0 = performance.now(), T_MAX = 12000;
+  const compilando = () => render.info.programs.some(p => p.isReady && !p.isReady());
+  const pasada = nombre => {
+    const a = performance.now(), r = { nombre, desde: Math.round(a) }; pasadas.push(r);
+    try { render.compile(escena, camara); } catch (e) { console.warn('precarga', e); } r.compila = Math.round(performance.now() - a);
+    if (window.perfilInfo && perfilInfo().nivel === 'baja') { r.sinDibujo = true; return; } // sin placa de video sería más lento que el tirón
+    const reloj = setInterval(() => {
+      if (compilando() && performance.now() - a < T_MAX) return; clearInterval(reloj);
+      const b = performance.now(); calentar(); r.dibuja = Math.round(performance.now() - b); r.listo = Math.round(performance.now()); r.enMenu = !!window.enMenu;
+    }, 60);
   };
-  // Con el guerrero ya cargado (o a los 6 s si no llega), mientras se ve el menú.
-  const t0 = performance.now(), espera = setInterval(() => { if ((window.guerreroListo && guerreroListo()) || performance.now() - t0 > 6000) { clearInterval(espera); setTimeout(precargar, 60); } }, 120);
-  window.precargaInfo = () => ({ hecho, ms: Math.round(ms), dibujo: Math.round(msDibujo), fijos: vivos.size, programas: render.info.programs.length });
+  // La primera se pide apenas termina de cargar el código, antes del primer cuadro: así la placa compila todo en paralelo. Antes el
+  // primer cuadro compilaba de a uno y la página quedaba 6 a 7 s sin responder. Mientras tanto el menú anda y no se dibuja atrás.
+  let arranco = false;
+  queueMicrotask(() => pasada('juego'));
+  { const d = dibujar; dibujar = function () {
+    if (!arranco) {
+      const faltan = window.enMenu && performance.now() - t0 < T_MAX && !(pasadas[0] && (pasadas[0].listo || pasadas[0].sinDibujo));
+      if (faltan) return; arranco = true; dibujar = d; pasadas.primerCuadro = Math.round(performance.now());
+    }
+    return d.apply(this, arguments);
+  }; }
+  const espera = setInterval(() => {
+    const llego = window.guerreroListo && guerreroListo(), tarde = performance.now() - t0 > 60000;
+    if (!llego && !tarde || !pasadas.length || performance.now() - t0 < 1400) return;
+    clearInterval(espera); if (llego) pasada('guerrero');
+  }, 120);
+  window.precargaInfo = () => ({ hecho: pasadas.some(p => p.listo), primerCuadro: pasadas.primerCuadro, pasadas, fijos: vivos.size, programas: render.info.programs.length });
 }
 // --- Fuego: el rayo (22/12, Tomi: "carga en el lugar equivocado y la animación tampoco está tan bien"). ---
 // Antes la carga flotaba entre las dos manos, a casi un metro del cuerpo, y el disparo tardaba 0,4 s. Ahora la electricidad
