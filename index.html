@@ -51,7 +51,7 @@
   <div id="barraMitad" style="position:absolute;left:50%;top:0;bottom:0;width:3px;margin-left:-1px;background:#fffc;display:none"></div>
   <div id="barraTexto" style="position:absolute;inset:0;text-align:center;font:bold 13px/22px sans-serif;color:#fff;text-shadow:0 0 4px #000"></div>
 </div>
-<div style="position:fixed;right:8px;bottom:6px;font:12px sans-serif;color:#fff;text-shadow:0 0 3px #000">versión 28/12 19:00 · datos anónimos de rendimiento (Opciones) · fuego: volar + ráfaga (cerrar y abrir la mano rápido) + rayo nuevo (índice 1 s y abrir la mano) + lanzallamas de dos palmas (V de dos y dos) · agua: látigo nuevo (abrí la mano, dejala abierta y movela; cerrala y vuelve) · aire: medialunas + bola para andar (Shift sostenido) y planeo (Espacio sostenido al caer)</div>
+<div style="position:fixed;right:8px;bottom:6px;font:12px sans-serif;color:#fff;text-shadow:0 0 3px #000">versión 28/12 19:10 · datos anónimos de rendimiento (Opciones) · fuego: volar + ráfaga (cerrar y abrir la mano rápido) + rayo nuevo (índice 1 s y abrir la mano) + lanzallamas de dos palmas (V de dos y dos) · agua: látigo nuevo (abrí la mano, dejala abierta y movela; cerrala y vuelve) + escudo nuevo (V de dos y dos) · aire: medialunas + bola para andar (Shift sostenido) y planeo (Espacio sostenido al caer)</div>
 <canvas id="cam" width="320" height="240"></canvas>
 <script>
   const estado = document.getElementById('estado');
@@ -9028,6 +9028,7 @@ armarRuinas();
       const a = desde.clone().sub(camara.position); a.y = 0;
       const f = V(0, 0, -1).applyQuaternion(camara.quaternion); f.y = 0;
       if (a.lengthSq() > 1e-4 && f.lengthSq() > 1e-4 && a.angleTo(f) < ANGULO) {
+        if (window.AGUA_VIVA) { AGUA_VIVA.golpeEscudo(a.normalize()); return; } // 28/12: el escudo es la masa de agua (59-agua-viva3-formas.js)
         // Frenado: el agua salpica donde pegó y la burbuja hace una onda desde ahí.
         const p = camara.position.clone().addScaledVector(a.normalize(), RADIO); p.y = camara.position.y - 0.2;
         emitir(30, p, { color: 0xdff6ff, tam: 0.09, vel: 4, g: 9, vida: 0.6, alfa: 0.9, radio: 0.3 });
@@ -9045,7 +9046,7 @@ armarRuinas();
   const pasoBase = pasoCombate;
   pasoCombate = function (dt) {
     pasoBase(dt);
-    const quiere = elemento === 'agua' && gesto === 'escudo' && !caido;
+    const quiere = elemento === 'agua' && !caido && (gesto === 'escudo' || (window.AGUA_VIVA && AGUA_VIVA.manoPerdida('escudo')));
     const puede = quiere && tieneAgua();
     // Cerca de una fuente (estanque o hielo) es infinito; lejos gasta el agua que tenés en la mano (carga llena = 6 s).
     if (puede && k > 0.5 && !cercaDelAgua()) agua = Math.max(0, agua - dt * CARGA_MAX / 6);
@@ -9055,6 +9056,7 @@ armarRuinas();
     if (k < 0.01) k = 0;
     if (antes < 0.5 && k >= 0.5) son('torrente', null, 0.6);
     golpeT = Math.max(0, golpeT - dt * 1.6);
+    if (window.AGUA_VIVA) return; // lo dibuja la masa; acá quedan las reglas (agua, ángulo, daño)
     burbuja.enabled = k > 0;
     burbuja.uniforms.k.value = k; burbuja.uniforms.golpe.value = golpeT; burbuja.uniforms.aspecto.value = innerWidth / innerHeight;
     esfera.visible = k > 0;
@@ -11865,7 +11867,9 @@ if (!clasico('agua')) {
     const pasos = dt > 0.02 ? 2 : 1, h = dt / pasos, k = c.rigido, d = 2 * Math.sqrt(k) * c.blando;
     for (let n = 0; n < pasos; n++) for (let i = 0; i < NN * 3; i++) { c.vel[i] += (-k * c.dif[i] - d * c.vel[i]) * h; c.dif[i] += c.vel[i] * h; }
     const a = 1 - Math.exp(-14 * dt);
-    for (let i = 0; i < NN * 3; i++) { const v = c.meta[i] + c.dif[i]; c.p[i] = Number.isFinite(v) ? v : c.meta[i]; }
+    for (let i = 0; i < NN * 3; i++) { // un valor inválido no se queda pegado: vuelve al objetivo en el cuadro siguiente
+      const v = c.meta[i] + c.dif[i]; if (Number.isFinite(v)) c.p[i] = v; else { c.dif[i] = c.vel[i] = 0; if (Number.isFinite(c.meta[i])) c.p[i] = c.meta[i]; }
+    }
     for (let i = 0; i < NN; i++) { c.r[i] += (c.rm[i] - c.r[i]) * a; if (c.p[i * 3 + 1] < 0.05) c.p[i * 3 + 1] = 0.05; }
     for (const g of c.gotas) if (g.t < g.dura) {
       g.t += dt; g.v.y -= 9 * dt; g.p.addScaledVector(g.v, dt);
@@ -12183,10 +12187,10 @@ if (!clasico('agua')) {
     Object.assign(c, { fr: 1.1, corre: 1, ola: 0.3, rigido: 700, blando: 1, espuma: 0.95 - u * 0.25 }); c.vis = Math.min(1, (1 - u) * 4);
   };
   // Vuelve: cada punto nada hasta la mano por una curva; el de la punta sale último, así entra en fila y se enrosca.
-  const volver = c => { c.modo = 'vuelve'; c.t = 0; c.P0 = Float32Array.from(c.p); c.r0 = Float32Array.from(c.r); AV.empalmar(c); };
+  const volver = c => { c.modo = 'vuelve'; c.t = 0; c.lado = c.lado || 1; c.kVuelve = c.kVuelve || 0; c.P0 = Float32Array.from(c.p); c.r0 = Float32Array.from(c.r); AV.empalmar(c); };
   const vuelve = (c, dt) => {
     c.t += dt; ejesCamara(); ancla(c, vB); vB.addScaledVector(arr, 0.12);
-    const u = Math.min(1, c.t / AV.vuelta), R = AV.masaR[1] * lleno(c.kVuelve);
+    const u = Math.min(1, c.t / AV.vuelta), R = AV.masaR[1] * lleno(c.ajeno ? c.kVuelve : Math.max(c.kVuelve, agua));
     for (let i = 0; i < NN; i++) {
       const h = 1 - i / (NN - 1), e = sm((u - 0.32 * h) / 0.68), o = i * 3;
       vA.set(c.P0[o], c.P0[o + 1], c.P0[o + 2]); const d = vA.distanceTo(vB), arco = Math.sin(Math.PI * e);
@@ -12318,7 +12322,7 @@ if (!clasico('agua')) {
   // ---------- enganches ----------
   AV.masa = AV.cuerpo({ modo: 'mano' }); AV.nace(AV.masa, V(0, -5, 0));
   AV.junta = AV.cuerpo({ modo: 'nada' });
-  const otroPoder = () => (window.pulpoActivo && pulpoActivo()) || (window.escudoActivo && escudoActivo());
+  const otroPoder = () => (window.pulpoActivo && pulpoActivo());
   // Siempre devuelve false con agua: así 90-bucle no arma el hilo viejo ni sus gotas; `paso` vuelve a poner `juntando`
   // para el sonido y el cartel. Primero se junta el charco (se seca), después la fuente o la cantimplora.
   const cargarBase = window.cargarAgua;
@@ -12370,6 +12374,7 @@ if (!clasico('agua')) {
     let t = AV.alcance; if (dir.y < -0.02) t = Math.min(t, (cam.y - 0.05) / -dir.y);
     return { punto: cam.clone().addScaledVector(dir, Math.max(3, t)), e: null };
   };
+  Object.assign(AV, { formas: [], alPaso: [], sm, lleno, lejos, volver, tercera: () => tercera });
   AV.latigazo = lanzar1; AV.lado = l => { ladoArco = l; }; // lado: para pruebas
   AV.recibirLatigazo = m => {
     if (m.d) { AV.delRival = lanzar1({ desde: V(...m.d), blanco: V(...m.b), k: m.k || 1, ajeno: true, lado: m.l || 1, antes: m.r ? V(...m.r) : null }); return; }
@@ -12397,13 +12402,17 @@ if (!clasico('agua')) {
   // Con la cámara, una palma que reaparece no es abrir la mano: no tira. En las grabaciones de Tomi los huecos con la palma en
   // movimiento llegan a 333 ms; más de medio segundo sin mano ya cuenta como abrirla (el puño a veces no se llega a leer).
   const confirmarBase = confirmar;
+  // La V partida del escudo se lee como palma 20 a 30 % de las veces (grabaciones de Tomi) y la palma nunca se lee como V: si se vio
+  // la V hace poco, una palma sigue siendo escudo. Antes, cada confusión tiraba el agua.
   confirmar = function (nuevo) {
-    const antes = gesto; confirmarBase.apply(this, arguments);
+    if (puntos && elemento === 'agua') { if (nuevo === 'escudo') vistoEscudo = AV.reloj; else if (nuevo === 'palma' && AV.reloj - vistoEscudo < 0.7) nuevo = 'escudo'; else if (nuevo === 'puño' || nuevo === 'rayo') vistoEscudo = Math.min(vistoEscudo, AV.reloj - 0.55); }
+    const antes = gesto; confirmarBase.call(this, nuevo);
     if (gesto === antes) return;
     if (elemento === 'agua' && gesto === 'palma' && puntos && antes === 'sin mano' && ultimaForma === 'palma' && Math.max(AV.reloj - manoCam, AV.reloj - huecoFin < 0.3 ? hueco : 0) < 0.5) lanzar = false;
     if (gesto !== 'sin mano') ultimaForma = gesto;
   };
-  let aguaAntes = 0, puno = 0;
+  let aguaAntes = 0, puno = 0, vistoEscudo = -9;
+  AV.manoPerdida = forma => gesto === 'sin mano' && ultimaForma === forma && AV.reloj - manoCam < AV.aguanta; // la cámara la perdió recién
   const paso1 = dt => {
     if (!sinGotas) sacarGotasPalma();
     dt = Math.min(0.05, Math.max(1 / 240, dt || 1 / 60)); AV.reloj += dt;
@@ -12420,6 +12429,11 @@ if (!clasico('agua')) {
     puno = gesto === 'puño' ? puno + dt : 0;
     if (hielo && elemento === 'agua' && puno > 0.2) { hielo = false; son('impactoAgua', manoEnMundo(), 0.25); }
     pasoCharcos(dt);
+    // Formas sostenidas (59-agua-viva3-formas.js): toman la masa esté en la mano o volviendo; al terminar, vuelve a la mano.
+    const forma = elemento === 'agua' && !caido ? AV.formas.find(f => f.activa()) : null;
+    if (forma && masa.modo === 'fuera') { masa.kVuelve = masa.k + masa.seca; masa.seca = 0; if (AV.alSostener) AV.alSostener(null); masa.modo = 'vuelve'; }
+    if (forma && masa.modo !== 'forma') { soltarGotas(masa); agua = Math.min(CARGA_MAX, agua + (masa.modo === 'vuelve' ? masa.kVuelve : 0)); masa.kVuelve = 0; masa.modo = 'forma'; masa.tf = 0; AV.empalmar(masa); }
+    if (masa.modo === 'forma') { if (forma) forma.paso(masa, dt); else volver(masa); }
     if (masa.modo === 'mano') {
       masa.k += (agua - masa.k) * (1 - Math.exp(-6 * dt));
       const ver = elemento === 'agua' && agua > 0.03 && !hielo && !otroPoder();
@@ -12432,7 +12446,7 @@ if (!clasico('agua')) {
       else if (c.modo === 'corona') pasoCorona(c, dt);
       else if (c.modo === 'apaga') { c.vis -= dt * 4; if (c.vis <= 0) { AV.sacar(c); continue; } }
     }
-    pasoJunta(AV.junta, dt);
+    pasoJunta(AV.junta, dt); for (const f of AV.alPaso) f(dt);
     for (const c of AV.cuerpos) { if (c.modo !== 'nada') AV.mover(c, dt); AV.dibujar(c); }
     aguaAntes = elemento === 'agua' ? agua : 0;
     if (elemento === 'agua' && !hielo) { // la bola de la mano y sus satélites: los reemplaza la masa
@@ -12454,6 +12468,56 @@ if (!clasico('agua')) {
     for (const ch of charcos.slice()) sacarCharco(ch);
     return r;
   };
+}
+// Agua viva, formas que se sostienen (28/12): la misma masa de la mano se convierte en el escudo y, al soltar, vuelve a la mano.
+// Una forma = { activa(), paso(c, dt) }. 59-agua-viva2-juego.js elige la activa y empalma el paso de una a otra.
+if (!clasico('agua')) {
+  const AV = window.AGUA_VIVA, NN = AV.nodos, TAU = Math.PI * 2, { sm, lleno, lejos } = AV;
+  const O = V(), D = V(), DR = V(), DU = V(), P = V(), Q = V(), ARRIBA = V(0, 1, 0);
+
+  // ---------- escudo: remolino delante del cuerpo, con el centro abierto para ver; al recibir un golpe gira hacia él y se cierra ----------
+  AV.escudo = { golpe: 0, de: V(0, 0, -1), radio: [0.34, 1.12], vueltas: 2.1, gira: 6.5, grueso: 0.17 };
+  const remolino = (c, dt, o, d, kk, golpe, de, primera) => {
+    const E = AV.escudo; c.tf = (c.tf || 0) + dt;
+    D.copy(d); D.y *= 0.5; D.normalize(); if (golpe > 0.01) D.lerp(de, 0.75 * golpe).normalize();
+    DR.crossVectors(D, ARRIBA).normalize(); DU.crossVectors(DR, D);
+    O.copy(o).addScaledVector(D, 1.25);
+    const nace = 0.25 + 0.75 * sm(c.tf / 0.28), r0 = primera ? 0.86 : E.radio[0], r1 = primera ? 1.45 : E.radio[1], T = AV.reloj;
+    c.giraE = (c.giraE || 0) + dt * (E.gira + 9 * golpe);
+    for (let i = 0; i < NN; i++) {
+      const f = i / (NN - 1), th = -c.giraE + f * E.vueltas * TAU, ro = (r0 + (r1 - r0) * f) * nace * (1 - 0.45 * golpe) * (1 + 0.04 * Math.sin(T * 3 + f * 5));
+      P.copy(O).addScaledVector(DR, Math.cos(th) * ro).addScaledVector(DU, Math.sin(th) * ro).addScaledVector(D, -0.3 * ro * ro + 0.06 * Math.sin(th * 2 + T * 4));
+      if (P.y < 0.12) P.y = 0.12;
+      AV.poner(c, i, P.x, P.y, P.z, E.grueso * (0.55 + 0.45 * kk) * (0.7 + 0.45 * Math.sin(Math.PI * (0.1 + 0.8 * f))) * (0.35 + 0.65 * sm((1 - f) / 0.14)) * (1 + 0.5 * golpe) * (primera ? 0.7 : 1));
+    }
+    Object.assign(c, { fr: 2, corre: 6, ola: 0.24, rigido: 150, blando: 0.8 }); c.espuma += (0.22 + 0.7 * golpe - c.espuma) * Math.min(1, dt * 9); c.vis = Math.min(1, c.vis + dt * 9);
+  };
+  AV.formas.push({
+    activa: () => !!window.escudoActivo && window.escudoActivo(),
+    paso: (c, dt) => {
+      const E = AV.escudo; E.golpe = Math.max(0, E.golpe - dt * 2.8);
+      Q.copy(camara.position); Q.y -= 0.5;
+      c.k += (Math.max(agua, cercaDelAgua() ? CARGA_MAX * 0.6 : 0) - c.k) * (1 - Math.exp(-6 * dt)); // lejos del agua se afina a medida que se gasta
+      remolino(c, dt, Q, c.d || direccion(), lleno(c.k), E.golpe, E.de, !AV.tercera());
+      if (Math.random() < dt * 7) { const i = NN - 2; AV.punto(c, i, P); AV.punto(c, i - 1, Q).sub(P).multiplyScalar(-3); AV.gota(c, P, Q, c.r[i] * 0.45, 0.45); }
+    },
+  });
+  // El escudo frenó algo que venía de `a` (unitario, horizontal).
+  AV.golpeEscudo = a => {
+    const E = AV.escudo; E.golpe = 1; E.de.copy(a);
+    P.copy(camara.position).addScaledVector(a, 1.35); P.y -= 0.45; AV.corona(P.clone(), a.clone().negate(), 0.85); son('impactoAgua', P.clone(), 0.9); sacudida = Math.max(sacudida, 0.05);
+  };
+
+  // Duelo: 66-duelo-mas.js maneja el escudo del rival como un objeto con posición, visible y k; acá se dibuja con una masa.
+  let ajeno = null, cuerpoAjeno = null;
+  window.crearEscudoAjeno = () => { ajeno = new THREE.Object3D(); ajeno.visible = false; ajeno.material = { uniforms: { k: { value: 0 } }, dispose() { ajeno = null; } }; return ajeno; };
+  AV.alPaso.push(dt => {
+    const ve = ajeno && ajeno.visible && ajeno.material.uniforms.k.value > 0.4, e = ve && enemigos.find(x => x.rival);
+    if (!ve || !e) { if (cuerpoAjeno) { cuerpoAjeno.modo = 'apaga'; cuerpoAjeno = null; } return; }
+    const ry = e.g.rotation.y; Q.set(ajeno.position.x, ajeno.position.y + 0.25, ajeno.position.z); DR.set(Math.sin(ry), 0, Math.cos(ry));
+    if (!cuerpoAjeno || !AV.cuerpos.includes(cuerpoAjeno)) { cuerpoAjeno = AV.cuerpo({ ajeno: true, modo: 'forma' }); cuerpoAjeno.tf = 0; cuerpoAjeno.vis = 0.3; AV.nace(cuerpoAjeno, Q); }
+    remolino(cuerpoAjeno, dt, Q.clone(), DR.clone(), 0.85, 0, DR, false);
+  });
 }
 // --- Andar como maestro aire (Tomi 09/12): solo con el elemento aire ---
 // Salto más alto y largo, que cuelga más arriba y cae suave; en el aire manejás mejor la dirección.
@@ -16141,7 +16205,7 @@ const GUIA = {
     ['Latigazo', ['palma'], 'Abrí la mano y el agua sale unida a ella. Dejala abierta y movela: el agua te sigue atrás como un látigo y pega más fuerte cuanto más rápido barrés; quieta, empuja. Cerrá la mano y vuelve. Lo que se pierde queda en un charco: acercate y lo juntás.', 'sostener'],
     ['Cuchillas de hielo', ['indice', 'palma'], 'Índice parte el agua en cuchillas. Palma las tira; puño las derrite. Con el agua llena, además corre una fila de cristales y revienta un glaciar que congela (recarga 11 s).'],
     ['Pulpo de agua', ['v'], 'Sostené la V: ocho brazos que golpean solos al que se acerque.', 'sostener'],
-    ['Escudo', ['partida'], 'V partida (dos y dos). Cerca del agua dura lo que quieras.'],
+    ['Escudo', ['partida'], 'V partida (dos y dos): el agua gira en remolino delante tuyo y se cierra donde te pegan. Cerca del agua dura lo que quieras; lejos la gasta. Al soltar, vuelve a la mano.'],
     ['Sacar agua (bosque)', ['puno'], 'Puño sostenido: secás el pasto alrededor tuyo. Mirando un tronco lo secás hasta que revienta.', 'sostener'],
     ['Surf de hielo', [], 'Sostené Espacio: patinás sobre hielo. Gasta agua (lejos de un estanque). Agua, piedra y aire lo rompen; el fuego lo derrite. El hielo que queda sirve de agua.', null, 'Espacio']] },
   fuego: { intro: 'El fuego nace de vos: no necesitás buscar nada. Es el que más lastima, pero cada poder fuerte tarda en volver.', g: [
