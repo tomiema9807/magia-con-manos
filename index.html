@@ -51,7 +51,7 @@
   <div id="barraMitad" style="position:absolute;left:50%;top:0;bottom:0;width:3px;margin-left:-1px;background:#fffc;display:none"></div>
   <div id="barraTexto" style="position:absolute;inset:0;text-align:center;font:bold 13px/22px sans-serif;color:#fff;text-shadow:0 0 4px #000"></div>
 </div>
-<div style="position:fixed;right:8px;bottom:6px;font:12px sans-serif;color:#fff;text-shadow:0 0 3px #000">versión 22/12 20:30 · datos anónimos de rendimiento (Opciones) · fuego: volar + ráfaga (cerrar y abrir la mano rápido) + rayo nuevo (índice 1 s y abrir la mano) + lanzallamas de dos palmas (V de dos y dos) · agua: una sola masa viva (palma = latigazo, sostenida = manguera) · aire: medialunas + bola para andar (Shift sostenido) y planeo (Espacio sostenido al caer)</div>
+<div style="position:fixed;right:8px;bottom:6px;font:12px sans-serif;color:#fff;text-shadow:0 0 3px #000">versión 28/12 19:00 · datos anónimos de rendimiento (Opciones) · fuego: volar + ráfaga (cerrar y abrir la mano rápido) + rayo nuevo (índice 1 s y abrir la mano) + lanzallamas de dos palmas (V de dos y dos) · agua: látigo nuevo (abrí la mano, dejala abierta y movela; cerrala y vuelve) · aire: medialunas + bola para andar (Shift sostenido) y planeo (Espacio sostenido al caer)</div>
 <canvas id="cam" width="320" height="240"></canvas>
 <script>
   const estado = document.getElementById('estado');
@@ -6992,6 +6992,7 @@ function limpiarCaidos() { caidos.splice(0).forEach(c => { escena.remove(c.e.g);
   // Cuando se lanza algo, el brazo empuja.
   const conEmpuje = f => function () { empuje = 1; const a0 = arguments[0]; cargaSuelta = Math.min(1, Math.max(typeof a0 === 'number' ? a0 : 0, poder || 0, carga || 0) / CARGA_MAX); return f.apply(this, arguments); };
   if (VIVOS) { const danioSinRespingo = danioJugador; danioJugador = function () { const v0 = vida, r = danioSinRespingo.apply(this, arguments); if (vida < v0) respingo = Math.min(1, 0.45 + (v0 - vida) / 30); return r; }; }
+  window.empujarBrazo = (f = 1) => { empuje = 1; cargaSuelta = f; }; // para poderes que no pasan por las funciones de abajo (agua viva)
   lanzarPoder = conEmpuje(lanzarPoder); lanzarAgua = conEmpuje(lanzarAgua); lanzarRocas = conEmpuje(lanzarRocas);
   tirarRayo = conEmpuje(tirarRayo); levantarFuego = conEmpuje(levantarFuego); tirarRemolino = conEmpuje(tirarRemolino);
   tirarTornado = conEmpuje(tirarTornado); levantar = conEmpuje(levantar); estampar = conEmpuje(estampar); montarTornado = conEmpuje(montarTornado); saltoDeAire = conEmpuje(saltoDeAire); lanzarPuas = conEmpuje(lanzarPuas);
@@ -11765,13 +11766,17 @@ if (!clasico('agua')) {
     }
     void main() {
       vec3 ro = cameraPosition, rd = vW - ro;
-      float t = max(length(rd), 0.02), fin = t + uFin, dm = 1e3, tm; rd /= t; tm = t;
+      float t = max(length(rd), 0.02), fin = t + uFin, dm = 1e3, tm, ant = 0.0; rd /= t; tm = t;
       bool toca = false;
       for (int i = 0; i < ${AV.pasos}; i++) {
         float d = campo(ro + rd * t);
-        if (d < 0.0008 * t) { toca = true; break; }
+        if (d < 0.0008 * t) { t += min(d, 0.0) * 0.8; toca = true; break; }
         if (d / t < dm) { dm = d / t; tm = t; }
-        t += max(d * 0.85, 0.0012 * t * (1.0 + float(i) * 0.12)); // al rozar una gota avanza cada vez más: si no, se queda sin pasos y agujerea
+        // Si no se está acercando (roza una gota, o el chorro va casi paralelo a la mirada, como se ve desde atrás del guerrero)
+        // avanza una parte del grosor: a pasitos se queda sin pasos y deja un agujero. Lo que se pase, vuelve atrás al tocar.
+        float salto = max(d * 0.85, 0.0012 * t * (1.0 + float(i) * 0.12));
+        if (d > ant * 0.92 && i > 1) salto = max(salto, d + gR * min(1.0, 0.25 + 0.06 * float(i)));
+        ant = d; t += salto;
         if (t > fin) break;
       }
       float cubre = 1.0;
@@ -11883,13 +11888,19 @@ if (!clasico('agua')) {
     if (c.vis < 0.02) { c.grupo.visible = false; return; }
     c.grupo.visible = true;
     const u = c.mat.uniforms, cam = camara.position, P = c.p;
-    let largo = 0, fin = 0;
+    let largo = 0, fin = 0, gordo = 0, media = 0;
     for (let j = 0; j < NS; j++) {
       const w = j / (NS - 1) * (NN - 1), v = u.uN.value[j];
-      v.set(cr(P, w, 0, 3, 0), cr(P, w, 0, 3, 1), cr(P, w, 0, 3, 2), Math.max(0.002, cr(c.r, w, 0, 1, 0) * c.vis));
+      const gr = cr(c.r, w, 0, 1, 0) * c.vis; // grosor negativo = cortado (salpicón)
+      v.set(cr(P, w, 0, 3, 0), cr(P, w, 0, 3, 1), cr(P, w, 0, 3, 2), c.corta && gr < 0 ? gr : Math.max(0.002, gr));
       if (j) { const q = u.uN.value[j - 1]; largo += Math.hypot(v.x - q.x, v.y - q.y, v.z - q.z); }
-      fin = Math.max(fin, Math.hypot(v.x - cam.x, v.y - cam.y, v.z - cam.z) + v.w * 2);
+      const lejos = Math.hypot(v.x - cam.x, v.y - cam.y, v.z - cam.z); media += lejos / NS; gordo = Math.max(gordo, v.w);
+      fin = Math.max(fin, lejos + Math.abs(v.w) * 2);
     }
+    for (const g of c.gotas) gordo = Math.max(gordo, g.r * c.vis);
+    if (gordo < 0.006) { c.grupo.visible = false; return; }
+    // La tapa escribe la profundidad del envoltorio, más ancho que el agua: un cuerpo de adelante recortaría al de atrás. De lejos a cerca no pasa.
+    c.grupo.children[0].renderOrder = 7 - Math.min(0.4, media * 0.01); if (c.grupo.children[1]) c.grupo.children[1].renderOrder = c.grupo.children[0].renderOrder - 0.004;
     c.gotas.forEach((g, i) => u.uG.value[i].set(g.p.x, g.p.y, g.p.z, g.r * c.vis));
     u.uT.value = AV.reloj; u.uSeg.value = largo / (NS - 1); u.uFin.value = fin; u.uEsp.value = c.espuma; u.uFr.value = c.fr; u.uVel.value = c.corre;
     u.uOla.value = c.ola; u.uEstilo.value = AV.estilo; u.uAlfa.value = Math.min(1, c.vis * 1.6);
@@ -11898,7 +11909,7 @@ if (!clasico('agua')) {
       const w = j / (M - 1) * (NN - 1);
       for (let k = 0; k < 3; k++) CC[j * 3 + k] = cr(P, w, 0, 3, k);
       const r = Math.max(0.002, cr(c.r, w, 0, 1, 0) * c.vis);
-      RR[j] = AV.directo ? r : r * 1.62 + 0.012;
+      RR[j] = AV.directo ? r : r < 0.0045 ? 0 : r * 1.62 + 0.012; // lo que no se ve no lleva envoltorio
     }
     const pos = c.g.attributes.position.array, nor = c.g.attributes.normal.array, sr = c.g.attributes.sr.array;
     _n.set(0, 1, 0).applyQuaternion(camara.quaternion);
@@ -11941,17 +11952,21 @@ if (!clasico('agua')) {
 if (!clasico('agua')) {
   const AV = window.AGUA_VIVA, NN = AV.nodos, charcos = AV.charcos = [], TAU = Math.PI * 2;
   Object.assign(AV, {
-    alcance: 20, ida: [0.3, 0.017], vuelta: 0.55, sostenMax: 2.6, pierde: 0.22, corre: 26,
+    alcance: 20, ida: [0.09, 0.011], vuelta: 0.42, pierde: 0.22, corre: 34,
+    aguanta: 0.6, gasta: 0.4, latigo: 6, comba: [0.2, 0.1], onda: [0.05, 0.6], // aguanta: s sin ver la mano; gasta: agua por s; latigo: m/s de costado
     danio: [8, 16], salpica: 0.4,        // daño = danio[0] + danio[1]·agua (0..3); la corona pega ×0,4 hasta 1,6 m
-    masaR: [0.026, 0.056], masaA: [0.05, 0.105], latigoR: [0.075, 0.19], crece: 0.14,
+    masaR: [0.026, 0.056], masaA: [0.05, 0.105], latigoR: [0.1, 0.25], crece: 0.05,
     charco: { vida: 25, junta: 1.4, alcance: 3.4, max: 8 }, juntaDe: null, juntaCharco: null, alLanzar: null,
   });
   const CH = AV.charco, vA = V(), vB = V(), vC = V(), vD = V(), vE = V(), der = V(), arr = V(), ade = V();
-  let ladoArco = 1, sinPalma = 0, errorAV = -9;
+  let ladoArco = 1, errorAV = -9;
   const sm = x => x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x);
   const ancla = (c, out) => c.desde ? out.copy(c.desde) : out.copy(manoEnMundo());
   const lleno = k => Math.pow(Math.min(1, Math.max(0, k) / CARGA_MAX), 0.55);
-  const lejos = (x, y, z) => 1 + AV.crece * Math.hypot(x - camara.position.x, y - camara.position.y, z - camara.position.z);
+  // El juego se ve casi siempre desde atrás del guerrero (tecla H): ahí el agua va gruesa desde la mano. En primera persona lo que
+  // está pegado a los ojos se afina para no tapar.
+  let tercera = true, mirarVista = 0;
+  const lejos = (x, y, z) => { const d = Math.hypot(x - camara.position.x, y - camara.position.y, z - camara.position.z); return (1 + AV.crece * d) * (tercera ? 1 : 0.4 + 0.6 * sm(d / 4)); };
   const ejesCamara = () => { der.set(1, 0, 0).applyQuaternion(camara.quaternion); arr.set(0, 1, 0).applyQuaternion(camara.quaternion); ade.set(0, 0, -1).applyQuaternion(camara.quaternion); };
 
   // ---------- llevar: un ocho grueso que se retuerce arriba de la palma ----------
@@ -11987,170 +12002,185 @@ if (!clasico('agua')) {
   };
   const soltarGotas = c => { for (const g of c.gotas) if (g.guiada) { g.guiada = false; g.t = g.dura = 1; } };
 
-  // ---------- latigazo ----------
-  // Camino del latigazo: se arma como se ve desde el ojo (x, y de pantalla y profundidad que crece en proporción), así
-  // el arco es redondo en primera persona a cualquier distancia. lado 1: barre abajo hacia la izquierda, sube y entra;
-  // lado -1: sube por la derecha y cae desde arriba. El del rival usa un ojo imaginario atrás de su mano.
-  const MC = 48, camino = c => {
-    const A = c.A, B = c.B, ojo = V();
-    vB.copy(B).sub(A); if (vB.lengthSq() < 1e-4) vB.set(0, 0, -1); vB.normalize();
-    vC.set(-vB.z, 0, vB.x); if (vC.lengthSq() < 1e-4) vC.set(1, 0, 0); vC.normalize();
-    if (c.desde) ojo.copy(A).addScaledVector(vB, -0.9).addScaledVector(vC, -0.4).setY(A.y + 0.3); else ojo.copy(camara.position);
-    const fw = B.clone().sub(ojo), D = Math.max(1.5, fw.length()); fw.normalize();
-    const de = V(-fw.z, 0, fw.x); if (de.lengthSq() < 1e-4) de.copy(der); de.normalize(); const ar = de.clone().cross(fw);
-    vA.copy(A).sub(ojo); const z0 = Math.max(0.35, vA.dot(fw)), xs = vA.dot(de) / z0, ys = vA.dot(ar) / z0;
-    const p1 = c.lado > 0 ? [xs - 0.5, ys - 0.14] : [xs + 0.12, ys + 0.55], p2 = c.lado > 0 ? [-0.62, 0.3] : [0.1, 0.62], pts = [];
-    for (let i = 0; i <= 12; i++) {
-      const u = i / 12, w = 1 - u, z = z0 * Math.pow(D / z0, u), a1 = 3 * w * w * u, a2 = 3 * w * u * u, a0 = w * w * w;
-      const q = V().copy(ojo).addScaledVector(fw, z).addScaledVector(de, (xs * a0 + p1[0] * a1 + p2[0] * a2) * z).addScaledVector(ar, (ys * a0 + p1[1] * a1 + p2[1] * a2) * z);
-      q.y = Math.max(i === 12 ? B.y : 0.3, q.y); pts.push(q);
-    }
-    const curva = new THREE.CatmullRomCurve3(pts, false, 'centripetal');
-    c.cam = curva.getPoints(MC); c.largos = [0];
-    for (let i = 1; i <= MC; i++) c.largos.push(c.largos[i - 1] + c.cam[i].distanceTo(c.cam[i - 1]));
-    c.S = c.largos[MC]; c.A0 = A.clone(); c.B0 = B.clone();
+  // ---------- afuera: el agua es la prolongación de la mano ----------
+  // Un solo estado. Cada tramo salió de la mano hace un rato (distancia / corre) con el rumbo que tenía la mira entonces: con la
+  // mano quieta es un chorro con panza; al barrer, el cuerpo dibuja la curva y la punta llega tarde, como un látigo. El rumbo se
+  // anota siempre, también antes de abrir la mano: por eso el gesto de tirar ya sale curvado para el lado del movimiento.
+  const histYo = [], apunta = V(0, 0, -1);
+  const anotar = (h, d, g) => {
+    if (h.length && AV.reloj - h[0].t < 1e-4) { h[0].d.copy(d); h[0].g = g; return; }
+    h.unshift({ t: AV.reloj, d: d.clone(), g }); while (h.length > 2 && (h.length > 130 || h[h.length - 1].t < AV.reloj - 1.4)) h.pop();
   };
-  const enCamino = (c, s, out) => {
-    s = Math.max(0, Math.min(c.S, s));
-    let i = 1; while (i < MC && c.largos[i] < s) i++;
-    const f = (s - c.largos[i - 1]) / Math.max(1e-6, c.largos[i] - c.largos[i - 1]);
-    out.copy(c.cam[i - 1]).lerp(c.cam[i], f);
-    const u = s / c.S; // las dos puntas siguen a la mano y al blanco aunque se muevan
-    out.x += (c.A.x - c.A0.x) * (1 - u) + (c.B.x - c.B0.x) * u; out.y += (c.A.y - c.A0.y) * (1 - u) + (c.B.y - c.B0.y) * u; out.z += (c.A.z - c.A0.z) * (1 - u) + (c.B.z - c.B0.z) * u;
-    return out;
+  let giroEn = 0; // rapidez con que giraba la mira en ese momento (rad/s); la deja rumbo()
+  const rumbo = (h, t, out) => {
+    let n = 0; while (n < h.length - 1 && h[n].t > t) n++;
+    const r1 = h[n], r0 = h[Math.max(0, n - 1)], q = r0.t > r1.t ? Math.min(1, Math.max(0, (t - r1.t) / (r0.t - r1.t))) : 0;
+    giroEn = r1.g + (r0.g - r1.g) * q;
+    return out.copy(r1.d).lerp(r0.d, q).normalize();
   };
-  // Grosor a lo largo (f: 0 cabeza, 1 mano): punta fina, panza atrás de la punta, cola fina.
-  const perfil = f => (0.12 + 0.88 * sm(f / 0.16)) * (0.32 + 0.68 * Math.exp(-Math.pow((f - 0.26) / 0.27, 2))) * (0.1 + 0.9 * sm((1 - f) / 0.3));
+  // Sigue la mira y anota el rumbo. `quiere`: hacia dónde (unitario).
+  const girar = (c, h, quiere, dt, rapidez) => {
+    vC.copy(c.d); c.d.lerp(quiere, 1 - Math.exp(-rapidez * dt)).normalize();
+    c.giro = (c.giro || 0) + (Math.min(12, vC.angleTo(c.d) / dt) - (c.giro || 0)) * (1 - Math.exp(-18 * dt));
+    anotar(h, c.d, c.giro);
+  };
+  // Grosor a lo largo (f: 0 punta, 1 mano): punta fina, panza atrás de la punta, y un cuello que se ve salir de la mano.
+  const perfil = f => Math.pow(Math.min(1, 0.02 + f / 0.42), 0.8) * (0.62 + 0.38 * Math.exp(-Math.pow((f - 0.45) / 0.28, 2))) * (0.5 + 0.5 * sm((1 - f) / 0.3));
   // Bultos que corren de la mano a la punta: el grosor nunca es parejo.
-  const bulto = s => 1 + 0.2 * Math.sin(s * 1.9 - AV.reloj * 11) + 0.12 * Math.sin(s * 4.3 - AV.reloj * 17 + 1);
-  const lanzar1 = ({ cuerpo = null, desde = null, blanco, e = null, k, ajeno = false, lado = 1 }) => {
+  const bulto = s => 1 + 0.16 * Math.sin(s * 1.7 - AV.reloj * 13) + 0.09 * Math.sin(s * 3.9 - AV.reloj * 19 + 1);
+  const radioL = c => AV.latigoR[0] + (AV.latigoR[1] - AV.latigoR[0]) * lleno(c.k);
+  // Serpenteo: una espiral abierta que viaja de la mano a la punta y crece en el medio.
+  const ondular = (c, h, s, amp, out) => {
+    const e = Math.sin(Math.PI * Math.min(1, h * 0.94)), w = AV.reloj * 7.5;
+    out.addScaledVector(der, amp * e * Math.sin(s * 0.95 - w + c.lado)).addScaledVector(arr, amp * 0.75 * e * Math.cos(s * 0.95 - w + c.lado + 0.5 * Math.sin(AV.reloj * 1.3)));
+  };
+  const lanzar1 = ({ cuerpo = null, desde = null, blanco, e = null, k, ajeno = false, lado = 1, antes = null }) => {
     const c = cuerpo || AV.cuerpo({ ajeno });
-    Object.assign(c, { ajeno, desde: desde ? desde.clone() : null, e, k, lado, t: 0, modo: 'sale', golpeados: new Set(), golpeT: new Map() });
-    c.B = blanco.clone(); c.A = ancla(c, V()); c.cab = c.A.clone(); c.cabAntes = c.A.clone();
+    Object.assign(c, { ajeno, desde: desde ? desde.clone() : null, e, k, lado, t: 0, modo: 'fuera', L: 0.15, comba: lado, llego: false, cierra: 0, seca: 0, topeT: -9, golpeT: new Map(), dir: null });
+    c.B = blanco.clone(); c.A = ancla(c, V()); c.cab = c.A.clone(); c.d = c.B.clone().sub(c.A).normalize();
     if (!cuerpo) { AV.nace(c, c.A); c.vis = 0.3; }
+    if (ajeno) { c.h = []; c.h.push({ t: AV.reloj - 0.02, d: c.d.clone(), g: 0 }, { t: AV.reloj - 0.3, d: (antes || c.d).clone(), g: 0 }); } else { c.h = histYo; if (!histYo.length) anotar(histYo, c.d, 0); }
     c.sigueYo = ajeno && c.B.distanceTo(vE.set(camara.position.x, camara.position.y - 0.35, camara.position.z)) < 3;
-    soltarGotas(c); ejesCamara(); camino(c); c.dura = AV.ida[0] + AV.ida[1] * c.S; AV.empalmar(c);
+    c.dist = Math.max(2.2, Math.min(AV.alcance, c.B.distanceTo(c.A))); c.dura = AV.ida[0] + AV.ida[1] * c.dist;
+    soltarGotas(c); ejesCamara(); AV.empalmar(c);
     return c;
   };
-  // Onda que viaja por el cuerpo de la mano a la punta y crece en el medio: el agua serpentea.
-  const ondular = (c, f, s, amp, out) => {
-    const e = Math.sin(Math.PI * Math.min(1, f * 1.02)), w = AV.reloj * 9;
-    out.addScaledVector(der, amp * e * Math.sin(s * 1.5 - w + c.lado)).addScaledVector(arr, amp * 0.8 * e * Math.sin(s * 1.15 - w * 0.8 + 1.7));
-  };
-  const radioL = c => AV.latigoR[0] + (AV.latigoR[1] - AV.latigoR[0]) * lleno(c.k);
-  const tocar = (c, p, area) => {
-    if (c.ajeno) return;
-    const d0 = AV.danio[0] + AV.danio[1] * c.k, lim = area ? 1.6 : 0.55 + radioL(c) * lejos(p.x, p.y, p.z);
-    vC.copy(c.cab).sub(c.cabAntes).setY(0); if (vC.lengthSq() < 1e-6) vC.set(0, 0, -1).applyQuaternion(camara.quaternion).setY(0);
-    vC.normalize();
-    for (const e of enemigos) {
-      if (e.vida <= 0 || c.golpeados.has(e) || pecho(e).distanceTo(p) > lim + 0.45 * e.T.esc) continue;
-      c.golpeados.add(e);
-      herir(e, area ? d0 * AV.salpica : d0, { empuje: p.clone().addScaledVector(vC, -2), fuerza: 7 + c.k * 4, sube: 1.4 + c.k * 0.5 });
-    }
-  };
+  // Cuánto hace que salió de la mano el tramo a s metros. La punta va 0,1 s atrás de la mira, más 0,012 s por metro.
+  const atraso = (c, s) => (0.1 / Math.max(1, c.L) + 0.012) * s;
   const goteo = (c, dt, rap) => { // pedazos que se despegan de la panza y siguen la corriente
-    c.prox = (c.prox || 0) - dt; if (c.prox > 0) return; c.prox = 0.07;
-    const i = 2 + Math.floor(Math.random() * 6); AV.punto(c, i, vD);
+    c.prox = (c.prox || 0) - dt; if (c.prox > 0) return; c.prox = 0.09;
+    const i = 1 + Math.floor(Math.random() * 6); AV.punto(c, i, vD);
     if (vD.distanceTo(camara.position) < 2.5) return;
-    AV.punto(c, i - 1, vE).sub(vD).normalize().multiplyScalar(rap * 0.6);
-    vE.x += (Math.random() - 0.5) * 3; vE.y += Math.random() * 2.2; vE.z += (Math.random() - 0.5) * 3;
-    AV.gota(c, vD, vE, c.r[i] * (0.3 + Math.random() * 0.25), 0.55);
+    AV.punto(c, i - 1, vE).sub(vD).normalize().multiplyScalar(rap * 0.45);
+    vE.x += (Math.random() - 0.5) * 2; vE.y += Math.random() * 1.6; vE.z += (Math.random() - 0.5) * 2;
+    AV.gota(c, vD, vE, c.r[i] * (0.28 + Math.random() * 0.22), 0.5);
   };
-  const sale = (c, dt) => {
-    ejesCamara(); ancla(c, c.A);
-    if (c.e && c.e.vida > 0) c.B.lerp(pecho(c.e), 1 - Math.exp(-18 * dt));
-    else if (c.sigueYo) c.B.lerp(vE.set(camara.position.x, camara.position.y - 0.35, camara.position.z), 1 - Math.exp(-12 * dt));
-    c.t += dt;
-    const u = Math.min(1, c.t / c.dura), sh = c.S * u * (0.5 + 0.5 * u), R = radioL(c);
-    c.cabAntes.copy(c.cab); enCamino(c, sh, c.cab);
-    const amp = Math.min(0.32, 0.05 * sh);
-    for (let i = 0; i < NN; i++) {
-      const f = i / (NN - 1), s = sh * (1 - Math.pow(f, 0.85));
-      enCamino(c, s, vA); ondular(c, f, s, amp, vA);
-      // recién sale: todavía es la masa gorda; al estirarse se afina
-      const gordo = 1 + 0.5 * Math.exp(-sh * 0.8);
-      AV.poner(c, i, vA.x, vA.y, vA.z, R * perfil(f) * bulto(s) * gordo * lejos(vA.x, vA.y, vA.z));
-    }
-    Object.assign(c, { fr: 1.1, corre: 9, ola: 0.24, rigido: 260, blando: 0.8 }); c.espuma += (0.85 - c.espuma) * Math.min(1, dt * 7); c.vis = Math.min(1, c.vis + dt * 9);
-    goteo(c, dt, c.S / c.dura);
-    tocar(c, c.cab, false);
-    if (sh > 1 && (chocaPared(c.cab) || enPenasco(c.cab) || c.cab.y < 0.1)) return golpe(c, c.cab.clone());
-    if (u >= 1) golpe(c, c.B.clone());
-  };
+  // ¿La mano sigue abierta? La cámara pierde la mano 0,1 a 0,4 s cada vez que se mueve rápido (medido en las grabaciones de
+  // Tomi: 32 % de las lecturas con la palma en movimiento): ese hueco no corta el agua. Con el teclado soltar es soltar.
+  let manoCam = -9, hueco = 0, huecoFin = -9, ultimaForma = '';
   const palma = () => gesto === 'palma';
-  const golpe = (c, p) => {
-    const kk = lleno(c.k);
-    tocar(c, p, true);
-    son('impactoAgua', p, 0.6 + kk * 0.6);
-    vB.copy(c.cab).sub(c.cabAntes); if (vB.lengthSq() < 1e-6) vB.copy(p).sub(c.A); vB.normalize();
-    corona(p, vB, 0.7 + 0.9 * kk);
-    if (PERFIL.nivel !== 'baja') emitir(6 + Math.round(8 * kk), p, { ...ESPUMA, tam: 0.45, vel: 2 + 2 * kk, sube: 1.2, vida: 0.55, alfa: 0.4, crece: 1.2, radio: 0.4 });
-    if (p.y < 1 && typeof KIT !== 'undefined' && KIT.onda) KIT.onda(V(p.x, 0.05, p.z), { radio: [0.3, 2 + 1.6 * kk], vida: 0.5, color: 0xd8f2ff, alfa: 0.6 });
-    if (!c.ajeno) sacudida = Math.max(sacudida, 0.05 + kk * 0.07);
-    ponerCharco(V(p.x, 0, p.z), c.k * AV.pierde, c.ajeno);
-    c.kVuelve = c.k * (1 - AV.pierde); c.t = 0; sinPalma = 0; c.dist = Math.max(3.5, p.distanceTo(c.A)); c.rastro = [];
-    if (c.ajeno ? AV.reloj - (c.oido ?? -9) < 0.3 : palma()) { c.modo = 'sostiene'; AV.empalmar(c); } else volver(c);
+  const abierta = (c, dt) => {
+    c.cierra = palma() ? 0 : c.cierra + dt;
+    return elemento === 'agua' && c.cierra < (gesto === 'sin mano' && AV.reloj - manoCam < 1.5 ? AV.aguanta : 0.09);
   };
-  // Corona: el agua se abre en anillo donde pega y se deshace.
+  const cercaDeAgua = () => ESTANQUES.some(e => Math.hypot(camara.position.x - e.x, camara.position.z - e.z) < (e.r || RADIO) + 3);
+  const salpicar = (c, p, tam, fuerte) => {
+    const kk = lleno(c.k);
+    vB.copy(p).sub(c.A).normalize(); corona(p, vB, tam);
+    son('impactoAgua', p, 0.4 + (fuerte ? 0.6 : 0.2) * kk + 0.1);
+    if (!fuerte) return;
+    if (p.y < 1 && typeof KIT !== 'undefined' && KIT.onda) KIT.onda(V(p.x, 0.05, p.z), { radio: [0.3, 2 + 1.6 * kk], vida: 0.5, color: 0xd8f2ff, alfa: 0.6 });
+    if (!c.ajeno) sacudida = Math.max(sacudida, 0.04 + kk * 0.07);
+  };
+  const perder = (c, p, parte) => { const v = c.k * parte; c.k -= v; ponerCharco(V(p.x, 0, p.z), v, c.ajeno); };
+  const fuera = (c, dt) => {
+    ejesCamara(); ancla(c, c.A); c.t += dt;
+    let sigue, D;
+    if (c.ajeno) { // el rival avisa 20 veces por segundo hacia dónde mira mientras tiene la mano abierta
+      sigue = AV.reloj - (c.oido ?? -9) < 0.5;
+      if (sigue && c.mira) c.B.lerp(c.mira, 1 - Math.exp(-20 * dt));
+      else if (c.sigueYo) c.B.lerp(vE.set(camara.position.x, camara.position.y - 0.35, camara.position.z), 1 - Math.exp(-12 * dt));
+      girar(c, c.h, vD.copy(c.B).sub(c.A).normalize(), dt, 30);
+    } else {
+      sigue = abierta(c, dt);
+      // recién sale: va al enemigo de la mira; después solo se pega a uno si la mano está casi quieta
+      if (c.llego || !(c.e && c.e.vida > 0)) { const b = AV.blanco(!c.llego ? 0.16 : c.giro < 0.8 ? 0.08 : 0); c.B.copy(b.punto); } else c.B.copy(pecho(c.e));
+      girar(c, c.h, vD.copy(c.B).sub(c.A).normalize(), dt, 34);
+      if (sigue && AV.alSostener && (c.proxAviso = (c.proxAviso || 0) - dt) < 0) { c.proxAviso = 0.05; AV.alSostener({ a: c.A, b: c.B }); }
+    }
+    D = Math.max(2.2, Math.min(AV.alcance, c.B.distanceTo(c.A)));
+    const u = Math.min(1, c.t / c.dura);
+    if (!c.llego) c.L = Math.max(0.15, D * (1 - Math.pow(1 - u, 2.2))); else c.L += (D - c.L) * (1 - Math.exp(-9 * dt));
+    const Lc = Math.min(c.L, 9), R = radioL(c), gordo = 1 + 0.5 * Math.exp(-c.L * 0.8), fino = Math.pow(Math.min(1.6, 9 / Math.max(3, c.L)), 0.25);
+    // Comba: el cuerpo queda del lado de donde viene la mano; quieta, alterna un lado por tiro. Cambia de a poco.
+    vB.set(-c.d.z, 0, c.d.x).normalize(); // derecha de la dirección, sin inclinación
+    if (c.giro > 0.7) { rumbo(c.h, AV.reloj - 0.12, vD); const l = (c.d.x - vD.x) * vB.x + (c.d.z - vD.z) * vB.z; if (Math.abs(l) > 0.02) c.lado = l > 0 ? -1 : 1; }
+    const quieta = 1 - 0.85 * sm((c.giro - 0.5) / 2.5); // barriendo, la curva ya la da el atraso
+    c.comba += (c.lado * quieta - c.comba) * (1 - Math.exp(-7 * dt)); vC.copy(vB);
+    let tope = -1;
+    for (let i = NN - 1; i >= 0; i--) { // de la mano a la punta
+      const f = i / (NN - 1), h = 1 - Math.pow(f, 0.85), s = c.L * h, pz = Math.sin(Math.PI * h);
+      rumbo(c.h, AV.reloj - atraso(c, s), vD);
+      vA.copy(c.A).addScaledVector(vD, s).addScaledVector(vC, pz * Lc * AV.comba[0] * c.comba); vA.y += pz * Lc * AV.comba[1] * Math.abs(c.comba);
+      ondular(c, h, s, Math.min(AV.onda[1], AV.onda[0] * c.L), vA);
+      if (vA.y < 0.14) vA.y = 0.14;
+      if (tope < 0 && s > 0.9 && (chocaPared(vA) || enPenasco(vA))) { tope = s; vE.copy(vA); }
+      AV.poner(c, i, vA.x, vA.y, vA.z, R * perfil(f) * bulto(s) * gordo * fino * lejos(vA.x, vA.y, vA.z));
+    }
+    AV.punto(c, 0, c.cab);
+    Object.assign(c, { fr: 1.1, corre: 11, ola: 0.22, rigido: 340, blando: 0.85 });
+    c.espuma += ((c.llego ? 0.5 : 0.8) - c.espuma) * Math.min(1, dt * 7); c.vis = Math.min(1, c.vis + dt * 9);
+    goteo(c, dt, AV.corre);
+    if (tope > 0) { // una pared la frena: revienta ahí y no la atraviesa
+      c.L = Math.max(0.6, Math.min(c.L, tope - 0.25)); 
+      if (AV.reloj - c.topeT > 0.3) { const primera = c.topeT < 0; c.topeT = AV.reloj; if (primera && !c.golpeT.size) { salpicar(c, vE.clone(), 0.7 + 0.9 * lleno(c.k), true); perder(c, vE, AV.pierde); } else salpicar(c, vE.clone(), 0.5, false); }
+    }
+    pegar(c);
+    if (!c.llego && u >= 1) {
+      c.llego = true;
+      if (!c.golpeT.size && c.topeT < 0 && c.B.y < 0.6) { salpicar(c, c.B.clone(), 0.7 + 0.9 * lleno(c.k), true); zona(c, c.B); perder(c, c.B, AV.pierde); } // reventó contra el piso
+    }
+    if (c.llego && sigue && !c.ajeno && !cercaDeAgua()) { // sostenerla gasta, y lo que gasta cae abajo de la punta
+      const v = Math.min(c.k, AV.gasta * dt); c.k -= v; c.seca += v;
+      if (c.seca > 0.4) { AV.punto(c, 2, vD); ponerCharco(V(vD.x, 0, vD.z), c.seca, false); c.seca = 0; }
+    }
+    if ((c.llego && !sigue && c.t > c.dura + 0.1) || c.k < 0.25) { if (!c.ajeno && AV.alSostener) AV.alSostener(null); c.kVuelve = c.k + c.seca; c.seca = 0; volver(c); }
+  };
+  // Golpes: el primer toque de cada salida pega entero; después, si el tramo que toca viene rápido es un latigazo, y si no, empuja.
+  const pegar = c => {
+    if (c.ajeno) return; // el daño lo decide el que tira
+    const d0 = AV.danio[0] + AV.danio[1] * c.k, ancho = radioL(c);
+    for (const e of enemigos) {
+      if (e.vida <= 0) continue;
+      const q = pecho(e); let cerca = 9, donde = 0;
+      for (let i = 0; i < 10; i++) { const d = AV.punto(c, i, vD).distanceTo(q); if (d < cerca) { cerca = d; donde = i; } }
+      if (cerca > 0.6 + 0.45 * e.T.esc + ancho) continue;
+      const s = c.L * (1 - Math.pow(donde / (NN - 1), 0.85)), hace = AV.reloj - (c.golpeT.get(e) ?? -9);
+      rumbo(c.h, AV.reloj - atraso(c, s), vD); const rapido = giroEn * s; // m/s de costado
+      const primero = !c.golpeT.has(e); if (!primero && hace < (rapido > AV.latigo ? 0.38 : 0.5)) continue;
+      c.golpeT.set(e, AV.reloj);
+      if (primero) {
+        herir(e, d0, { empuje: q.clone().addScaledVector(vD.setY(0).normalize(), -2), fuerza: 7 + c.k * 4, sube: 1.4 + c.k * 0.5 });
+        salpicar(c, q.clone(), 0.7 + 0.9 * lleno(c.k), true); if (c.golpeT.size === 1) perder(c, q, AV.pierde);
+      } else if (rapido > AV.latigo) { // de costado: lo barre para el lado del movimiento
+        rumbo(c.h, AV.reloj - atraso(c, s) + 0.05, vE).sub(vD).setY(0); if (vE.lengthSq() < 1e-8) vE.copy(vD); vE.normalize();
+        herir(e, d0 * 0.55, { empuje: q.clone().addScaledVector(vE, -2), fuerza: 8 + c.k * 3, sube: 1.2 }); salpicar(c, q.clone(), 0.9, true);
+      } else { herir(e, d0 * 0.2, { empuje: c.A.clone(), fuerza: 4 + c.k * 2, sube: 0.6 }); salpicar(c, q.clone(), 0.5, false); }
+    }
+  };
+  const zona = (c, p) => { // salpicón contra el piso: a los de al lado
+    if (c.ajeno) return;
+    for (const e of enemigos) if (e.vida > 0 && !c.golpeT.has(e) && pecho(e).distanceTo(p) < 1.8 + 0.45 * e.T.esc) { c.golpeT.set(e, AV.reloj); herir(e, (AV.danio[0] + AV.danio[1] * c.k) * AV.salpica, { empuje: p.clone(), fuerza: 6, sube: 1.2 }); }
+  };
+  // Salpicón: donde pega, el agua se abre en lenguas desparejas que vuelan cada una por su lado, se cortan en bolas y caen.
   const corona = (p, dir, tam) => {
-    const c = AV.cuerpo({ modo: 'corona' }); c.o = p.clone(); c.tam = tam; c.vis = 1; c.giro = Math.random() * 6;
+    const c = AV.cuerpo({ modo: 'corona' }); c.o = p.clone(); c.tam = tam; c.vis = 1; c.dura = 0.42 + 0.14 * tam;
     c.eje = dir.clone().negate().lerp(V(0, 1, 0), p.y < 0.9 ? 0.85 : 0.35).normalize();
     c.e1 = V(0, 1, 0).cross(c.eje); if (c.e1.lengthSq() < 0.01) c.e1.set(1, 0, 0); c.e1.normalize(); c.e2 = c.eje.clone().cross(c.e1);
+    c.gordo = 0.2 * tam * (0.75 + 0.045 * p.distanceTo(camara.position));
+    c.corta = true; const g0 = Math.random() * TAU; let l = null; // 5 lenguas: raíz (lenta), punta (rápida) y un corte
+    c.lenguas = Array.from({ length: NN }, (_, i) => {
+      const q = i % 3; if (q === 2) return null;
+      if (!q) { const th = g0 + (i / 3 + (Math.random() - 0.5) * 0.7) / 5 * TAU, v = tam * (2.2 + Math.random() * 3.4); l = { x: Math.cos(th) * v, y: Math.sin(th) * v, z: tam * (1.2 + Math.random() * 2.6), g: 0.7 + Math.random() * 0.6 }; }
+      const f = q ? 1 : 0.5; return { x: l.x * f, y: l.y * f, z: l.z * (q ? 1 : 0.8), r: l.g * (q ? 1 : 0.6) };
+    });
     AV.nace(c, p);
     for (let i = 0; i < AV.gotas; i++) {
       const th = Math.random() * TAU, v = (2.5 + Math.random() * 3) * tam;
       vD.copy(c.e1).multiplyScalar(Math.cos(th) * v).addScaledVector(c.e2, Math.sin(th) * v).addScaledVector(c.eje, (2 + Math.random() * 2.5) * tam);
-      AV.gota(c, p, vD, (0.09 + Math.random() * 0.09) * tam * (0.6 + 0.05 * p.distanceTo(camara.position)), 0.6 + Math.random() * 0.25);
+      AV.gota(c, p, vD, c.gordo * (0.35 + Math.random() * 0.4), 0.45 + Math.random() * 0.25);
     }
   };
   const pasoCorona = (c, dt) => {
-    c.t += dt;
-    const D = 0.62, u = c.t / D; if (u >= 1) return AV.sacar(c);
-    const R = c.tam * (0.25 + 1.5 * (1 - Math.pow(1 - u, 2.2))), g = 0.27 * c.tam * (1 - u * u) * (0.7 + 0.05 * c.o.distanceTo(camara.position));
+    c.t += dt; const u = c.t / c.dura; if (u >= 1) return AV.sacar(c);
+    const s = (1 - Math.exp(-3.2 * c.t)) / 3.2; // el aire las frena
+    const G = c.gordo * Math.min(1, 0.4 + c.t * 9) * Math.pow(1 - u, 0.7);
     for (let i = 0; i < NN; i++) {
-      const th = i / (NN - 1) * TAU, dien = 0.5 + 0.5 * Math.sin(th * 3 + c.giro), alto = c.tam * (0.9 * Math.sin(Math.PI * Math.min(1, u * 1.1)) * (0.4 + 0.9 * dien) - 0.7 * u * u);
-      vA.copy(c.o).addScaledVector(c.e1, Math.cos(th) * R * (0.9 + 0.25 * dien)).addScaledVector(c.e2, Math.sin(th) * R * (0.9 + 0.25 * dien)).addScaledVector(c.eje, alto);
-      AV.poner(c, i, vA.x, vA.y, vA.z, g * (0.6 + 0.5 * dien));
+      const l = c.lenguas[i] || c.lenguas[i - 1], corte = !c.lenguas[i];
+      vA.copy(c.o).addScaledVector(c.e1, l.x * s).addScaledVector(c.e2, l.y * s).addScaledVector(c.eje, l.z * s); vA.y = Math.max(0.05, vA.y - 5.5 * c.t * c.t);
+      AV.poner(c, i, vA.x, vA.y, vA.z, corte ? G * (0.5 - 3 * Math.min(1, u / 0.22)) : G * l.r);
     }
-    Object.assign(c, { fr: 1.1, corre: 1, ola: 0.26, rigido: 500, blando: 1, espuma: 0.9 - u * 0.3 }); c.vis = Math.min(1, (1 - u) * 2.5);
-  };
-  // Palma sostenida: manguera. Cada tramo salió de la mano hace un rato, apuntando a donde mirabas entonces: al barrer
-  // la mira, el cuerpo dibuja la curva solo.
-  const sostiene = (c, dt) => {
-    ejesCamara(); ancla(c, c.A); c.t += dt;
-    let b;
-    if (c.ajeno) { if (AV.reloj - c.oido > 0.5) return volver(c); b = c.mira.clone(); } // el rival avisa 20 veces por segundo
-    else {
-      sinPalma = palma() ? 0 : sinPalma + dt;
-      if (sinPalma > 0.12 || c.t > AV.sostenMax || elemento !== 'agua') { if (AV.alSostener) AV.alSostener(null); return volver(c); }
-      b = AV.blanco().punto;
-      if (AV.alSostener && (c.proxAviso = (c.proxAviso || 0) - dt) < 0) { c.proxAviso = 0.05; AV.alSostener({ a: c.A, b }); }
-    }
-    const R = radioL(c);
-    c.dist += (Math.max(3.5, Math.min(AV.alcance, b.distanceTo(c.A))) - c.dist) * (1 - Math.exp(-5 * dt));
-    c.rastro.unshift({ t: c.t, d: b.sub(c.A).normalize() }); if (c.rastro.length > 90) c.rastro.pop();
-    c.cabAntes.copy(c.cab);
-    for (let i = 0; i < NN; i++) {
-      const f = i / (NN - 1), h = 1 - Math.pow(f, 0.85), s = c.dist * h, cuando = c.t - s / AV.corre;
-      let n = 0; while (n < c.rastro.length - 1 && c.rastro[n].t > cuando) n++;
-      const r1 = c.rastro[n], r0 = c.rastro[Math.max(0, n - 1)], q = r0.t > r1.t ? Math.min(1, Math.max(0, (cuando - r1.t) / (r0.t - r1.t))) : 0;
-      vD.copy(r1.d).lerp(r0.d, q); vA.copy(c.A).addScaledVector(vD, s); vA.y += Math.sin(Math.PI * h) * c.dist * 0.09;
-      ondular(c, f, s, Math.min(0.42, 0.04 * c.dist), vA);
-      if (i === 0) c.cab.copy(vA);
-      AV.poner(c, i, vA.x, vA.y, vA.z, R * (0.3 * sm((1 - f) / 0.3) + 0.7 * perfil(f)) * bulto(s) * lejos(vA.x, vA.y, vA.z));
-    }
-    Object.assign(c, { fr: 1.1, corre: 12, ola: 0.26, rigido: 220, blando: 0.75 }); c.espuma += (0.6 - c.espuma) * Math.min(1, dt * 7);
-    goteo(c, dt, AV.corre);
-    if (c.ajeno) return; // el daño lo decide el que tira
-    const d0 = (AV.danio[0] + AV.danio[1] * c.k) * 0.25;
-    for (const e of enemigos) {
-      if (e.vida <= 0 || AV.reloj - (c.golpeT.get(e) || -9) < 0.5) continue;
-      const q = pecho(e); let cerca = 9; for (let i = 0; i < 8; i++) cerca = Math.min(cerca, AV.punto(c, i, vD).distanceTo(q));
-      if (cerca > 0.7 + 0.45 * e.T.esc) continue;
-      c.golpeT.set(e, AV.reloj);
-      herir(e, d0, { empuje: c.A.clone(), fuerza: 5 + c.k * 2, sube: 0.8 }); corona(q.clone(), vB.copy(q).sub(c.A).normalize(), 0.55); son('impactoAgua', q, 0.5);
-    }
+    Object.assign(c, { fr: 1.1, corre: 1, ola: 0.3, rigido: 700, blando: 1, espuma: 0.95 - u * 0.25 }); c.vis = Math.min(1, (1 - u) * 4);
   };
   // Vuelve: cada punto nada hasta la mano por una curva; el de la punta sale último, así entra en fila y se enrosca.
   const volver = c => { c.modo = 'vuelve'; c.t = 0; c.P0 = Float32Array.from(c.p); c.r0 = Float32Array.from(c.r); AV.empalmar(c); };
@@ -12160,8 +12190,8 @@ if (!clasico('agua')) {
     for (let i = 0; i < NN; i++) {
       const h = 1 - i / (NN - 1), e = sm((u - 0.32 * h) / 0.68), o = i * 3;
       vA.set(c.P0[o], c.P0[o + 1], c.P0[o + 2]); const d = vA.distanceTo(vB), arco = Math.sin(Math.PI * e);
-      vA.lerp(vB, e).addScaledVector(der, -c.lado * arco * Math.min(1.6, d * 0.16)).addScaledVector(arr, arco * Math.min(1.1, d * 0.1));
-      ondular(c, i / (NN - 1), d, 0.12 * (1 - e), vA);
+      vA.lerp(vB, e).addScaledVector(der, arco * Math.min(1.6, d * 0.16)).addScaledVector(arr, arco * Math.min(1.1, d * 0.1));
+      ondular(c, h, d, 0.14 * (1 - e), vA);
       AV.poner(c, i, vA.x, vA.y, vA.z, c.r0[i] + (R - c.r0[i]) * e);
     }
     Object.assign(c, { fr: 2.5, corre: -5, ola: 0.22, rigido: 260, blando: 0.8 }); c.espuma += (0.15 - c.espuma) * Math.min(1, dt * 6);
@@ -12317,22 +12347,24 @@ if (!clasico('agua')) {
   lanzarAgua = function () {
     if (hielo || elemento !== 'agua') return lanzarBase.apply(this, arguments);
     enfriarPuas = 0.8;
-    const masa = AV.masa; if (masa.modo !== 'mano' || agua < 0.15) return;
-    const k = agua, b = AV.blanco(), lado = ladoArco; ladoArco = -ladoArco; agua = 0;
+    const masa = AV.masa, k = masa.modo === 'vuelve' ? Math.min(CARGA_MAX, agua + masa.kVuelve) : agua; // volviendo también se puede tirar de nuevo
+    if (masa.modo === 'fuera') { masa.cierra = 0; return; } if (k < 0.15) return;
+    const b = AV.blanco(), lado = ladoArco; ladoArco = -ladoArco; agua = 0; masa.kVuelve = 0;
     lanzar1({ cuerpo: masa, blanco: b.punto, e: b.e, k, lado });
     son('lanzaAgua'); son('torrente', null, 0.5 + k / CARGA_MAX * 0.4);
     sacudida = Math.max(sacudida, 0.02 + k * 0.012);
-    if (AV.alLanzar) AV.alLanzar({ desde: manoEnMundo(), blanco: b.punto, k, lado });
+    if (window.empujarBrazo) empujarBrazo(0.6);
+    if (AV.alLanzar) AV.alLanzar({ desde: manoEnMundo(), blanco: b.punto, k, lado, antes: rumbo(histYo, AV.reloj - 0.25, V()) });
   };
   // Blanco: el fijado; si no, el enemigo más cerca de la mira (cono de ~9°); si no, el piso o el alcance.
-  AV.blanco = () => {
+  AV.blanco = (cono = 0.16) => {
     const cam = camara.position, dir = direccion().normalize();
     let mejor = fijado && fijado.vida > 0 && fijado.g ? fijado : null, mejorS = Infinity;
-    if (!mejor) for (const e of enemigos) {
+    if (!mejor && cono > 0) for (const e of enemigos) {
       if (e.vida <= 0) continue;
       const d = pecho(e).sub(cam), dist = d.length(); if (dist > AV.alcance + 2 || dist < 0.5) continue;
       const ang = Math.acos(Math.min(1, d.dot(dir) / dist)), s = ang * 10 + dist * 0.05;
-      if (ang < 0.16 && s < mejorS) { mejorS = s; mejor = e; }
+      if (ang < cono && s < mejorS) { mejorS = s; mejor = e; }
     }
     if (mejor) return { punto: pecho(mejor), e: mejor };
     let t = AV.alcance; if (dir.y < -0.02) t = Math.min(t, (cam.y - 0.05) / -dir.y);
@@ -12340,11 +12372,11 @@ if (!clasico('agua')) {
   };
   AV.latigazo = lanzar1; AV.lado = l => { ladoArco = l; }; // lado: para pruebas
   AV.recibirLatigazo = m => {
-    if (m.d) { AV.delRival = lanzar1({ desde: V(...m.d), blanco: V(...m.b), k: m.k || 1, ajeno: true, lado: m.l || 1 }); return; }
+    if (m.d) { AV.delRival = lanzar1({ desde: V(...m.d), blanco: V(...m.b), k: m.k || 1, ajeno: true, lado: m.l || 1, antes: m.r ? V(...m.r) : null }); return; }
     const c = AV.delRival; if (!c || !AV.cuerpos.includes(c)) return;
-    if (m.fin) { c.oido = -9; if (c.modo === 'sostiene') volver(c); return; }
+    if (m.fin) { c.oido = -9; return; }
     c.oido = AV.reloj; c.desde.set(...m.a); c.mira = V(...m.s);
-    if (c.modo === 'vuelve' && c.t < 0.35) { c.modo = 'sostiene'; c.t = 0; c.rastro = []; AV.empalmar(c); }
+    if (c.modo === 'vuelve' && c.t < 0.3) { c.modo = 'fuera'; c.t = c.dura; c.llego = true; AV.empalmar(c); }
   };
   AV.probar = () => { elemento = 'agua'; hielo = false; agua = CARGA_MAX; AV.masa.modo = 'mano'; lanzarAgua(); return window.aguaVivaInfo(); };
   window.aguaVivaInfo = () => ({
@@ -12362,10 +12394,31 @@ if (!clasico('agua')) {
     });
   };
 
+  // Con la cámara, una palma que reaparece no es abrir la mano: no tira. En las grabaciones de Tomi los huecos con la palma en
+  // movimiento llegan a 333 ms; más de medio segundo sin mano ya cuenta como abrirla (el puño a veces no se llega a leer).
+  const confirmarBase = confirmar;
+  confirmar = function (nuevo) {
+    const antes = gesto; confirmarBase.apply(this, arguments);
+    if (gesto === antes) return;
+    if (elemento === 'agua' && gesto === 'palma' && puntos && antes === 'sin mano' && ultimaForma === 'palma' && Math.max(AV.reloj - manoCam, AV.reloj - huecoFin < 0.3 ? hueco : 0) < 0.5) lanzar = false;
+    if (gesto !== 'sin mano') ultimaForma = gesto;
+  };
+  let aguaAntes = 0, puno = 0;
   const paso1 = dt => {
     if (!sinGotas) sacarGotasPalma();
     dt = Math.min(0.05, Math.max(1 / 240, dt || 1 / 60)); AV.reloj += dt;
     const masa = AV.masa;
+    if ((mirarVista -= dt) < 0) { mirarVista = 0.5; tercera = !window.vistaInfo || vistaInfo().vista !== 'Primera persona'; }
+    if (puntos) { if (AV.reloj - manoCam > 0.06) { hueco = AV.reloj - manoCam; huecoFin = AV.reloj; } manoCam = AV.reloj; }
+    // La cámara perdió la mano y 80-mano vació la carga: el agua no desaparece, espera flotando donde estaba.
+    if (agua === 0 && aguaAntes > 0.1 && elemento === 'agua' && masa.modo === 'mano' && sinVer > 5 && AV.reloj - manoCam < 60) agua = aguaAntes;
+    if (elemento === 'agua' && masa.modo !== 'fuera') { // el rumbo de la mira se anota siempre: de ahí sale la curva del latigazo
+      ancla(masa, vA); vB.copy(camara.position).addScaledVector(direccion(), 12).sub(vA).normalize();
+      if (!masa.d) masa.d = vB.clone(); girar(masa, histYo, vB, dt, 34);
+    }
+    // El puño derrite el hielo: si no, un índice de paso dejaba el agua congelada y al abrir la mano salían cuchillas.
+    puno = gesto === 'puño' ? puno + dt : 0;
+    if (hielo && elemento === 'agua' && puno > 0.2) { hielo = false; son('impactoAgua', manoEnMundo(), 0.25); }
     pasoCharcos(dt);
     if (masa.modo === 'mano') {
       masa.k += (agua - masa.k) * (1 - Math.exp(-6 * dt));
@@ -12374,14 +12427,14 @@ if (!clasico('agua')) {
       formaMano(masa, dt);
     }
     for (const c of AV.cuerpos.slice()) {
-      if (c.modo === 'sale') sale(c, dt);
-      else if (c.modo === 'sostiene') sostiene(c, dt);
+      if (c.modo === 'fuera') fuera(c, dt);
       else if (c.modo === 'vuelve') vuelve(c, dt);
       else if (c.modo === 'corona') pasoCorona(c, dt);
       else if (c.modo === 'apaga') { c.vis -= dt * 4; if (c.vis <= 0) { AV.sacar(c); continue; } }
     }
     pasoJunta(AV.junta, dt);
     for (const c of AV.cuerpos) { if (c.modo !== 'nada') AV.mover(c, dt); AV.dibujar(c); }
+    aguaAntes = elemento === 'agua' ? agua : 0;
     if (elemento === 'agua' && !hielo) { // la bola de la mano y sus satélites: los reemplaza la masa
       enMano.visible = false; for (const s of satelites) s.visible = false;
       juntando = AV.juntaDe === 'fuente' || AV.juntaDe === 'charco';
@@ -12592,7 +12645,7 @@ if (!clasico('fluidez')) {
     return f.apply(this, arguments);
   };
   lanzarPoder = conImpulso(lanzarPoder); lanzarCuchillas = conImpulso(lanzarCuchillas); lanzarTorrente = conImpulso(lanzarTorrente);
-  lanzarRocas = conImpulso(lanzarRocas); lanzarPuas = conImpulso(lanzarPuas); tirarRayo = conImpulso(tirarRayo); empujarMuro = conImpulso(empujarMuro);
+  lanzarRocas = conImpulso(lanzarRocas); lanzarPuas = conImpulso(lanzarPuas); tirarRayo = conImpulso(tirarRayo); empujarMuro = conImpulso(empujarMuro); lanzarAgua = conImpulso(lanzarAgua);
 
   // ---- 4) combos en el golpe ----
   const sobrePiso = e => e.g.position.y - Math.max(0, pisoTotal(e.g.position.x, e.g.position.z, e.g.position.y) || 0);
@@ -16085,8 +16138,8 @@ const MARCAS = {
 const GUIA = {
   agua: { intro: 'El agua no se crea: se junta. Cerca de un estanque (aro celeste) la mano se llena sola; lejos, gastás la cantimplora, que se rellena al volver al agua.', g: [
     ['Combo: congelar', ['palma', 'indice'], 'El latigazo moja (se ve oscuro y gotea). Cuchillas de hielo a un mojado lo congelan entero y pegan más.'],
-    ['Latigazo', ['palma'], 'Abrí la palma: toda tu agua cruza en curva, golpea y vuelve a la mano. Dejá la palma abierta y queda afuera siguiendo la mira. Lo que se pierde queda en un charco: acercate y lo juntás.', 'sostener'],
-    ['Cuchillas de hielo', ['indice', 'palma'], 'Índice parte el agua en cuchillas. Palma las tira. Con el agua llena, además corre una fila de cristales y revienta un glaciar que congela (recarga 11 s).'],
+    ['Latigazo', ['palma'], 'Abrí la mano y el agua sale unida a ella. Dejala abierta y movela: el agua te sigue atrás como un látigo y pega más fuerte cuanto más rápido barrés; quieta, empuja. Cerrá la mano y vuelve. Lo que se pierde queda en un charco: acercate y lo juntás.', 'sostener'],
+    ['Cuchillas de hielo', ['indice', 'palma'], 'Índice parte el agua en cuchillas. Palma las tira; puño las derrite. Con el agua llena, además corre una fila de cristales y revienta un glaciar que congela (recarga 11 s).'],
     ['Pulpo de agua', ['v'], 'Sostené la V: ocho brazos que golpean solos al que se acerque.', 'sostener'],
     ['Escudo', ['partida'], 'V partida (dos y dos). Cerca del agua dura lo que quieras.'],
     ['Sacar agua (bosque)', ['puno'], 'Puño sostenido: secás el pasto alrededor tuyo. Mirando un tronco lo secás hasta que revienta.', 'sostener'],
@@ -17510,7 +17563,7 @@ recibir = m => {
 // herir al rival, 65-duelo.js). Con ?clasico=agua no existe AGUA_VIVA y no hace nada.
 if (window.AGUA_VIVA) {
   const mandar = m => { if (duelo.activo && !duelo.fin) enviar({ t: 'latigazo', ...m }); };
-  AGUA_VIVA.alLanzar = ({ desde, blanco, k, lado }) => mandar({ d: redondo(desde), b: redondo(blanco), k: Math.round(k * 100) / 100, l: lado });
+  AGUA_VIVA.alLanzar = ({ desde, blanco, k, lado, antes }) => mandar({ d: redondo(desde), b: redondo(blanco), k: Math.round(k * 100) / 100, l: lado, r: antes.toArray().map(x => Math.round(x * 1000) / 1000) }); // r: rumbo de la mano justo antes (la curva)
   AGUA_VIVA.alSostener = q => mandar(q ? { a: redondo(q.a), s: redondo(q.b) } : { fin: 1 });
   const recibirSinLatigazo = recibir;
   recibir = m => {
