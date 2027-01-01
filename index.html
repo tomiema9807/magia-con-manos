@@ -51,7 +51,7 @@
   <div id="barraMitad" style="position:absolute;left:50%;top:0;bottom:0;width:3px;margin-left:-1px;background:#fffc;display:none"></div>
   <div id="barraTexto" style="position:absolute;inset:0;text-align:center;font:bold 13px/22px sans-serif;color:#fff;text-shadow:0 0 4px #000"></div>
 </div>
-<div style="position:fixed;right:8px;bottom:6px;font:12px sans-serif;color:#fff;text-shadow:0 0 3px #000">versión 29/12 00:50 · 1 vs 1: el rival se ve también en primera persona · datos anónimos de rendimiento (Opciones) · fuego: volar + ráfaga (cerrar y abrir la mano rápido) + rayo nuevo (índice 1 s y abrir la mano) + lanzallamas de dos palmas (V de dos y dos) · agua: látigo, masa de la mano y salpicón rehechos · la mano no se separa del agua · aire: medialunas + bola para andar (Shift sostenido) y planeo (Espacio sostenido al caer)</div>
+<div style="position:fixed;left:264px;right:8px;bottom:6px;text-align:right;font:12px sans-serif;color:#fff;text-shadow:0 0 3px #000">versión 29/12 05:12 · tu mano se dibuja con hilos · más fluido: la mano y la cara se leen aparte del juego y la calidad se adapta sola a tu PC · 1 vs 1: el rival se ve también en primera persona · datos anónimos de rendimiento (Opciones) · fuego: volar + ráfaga (cerrar y abrir la mano rápido) + rayo nuevo (índice 1 s y abrir la mano) + lanzallamas de dos palmas (V de dos y dos) · agua: látigo, masa de la mano y salpicón rehechos · la mano no se separa del agua · aire: medialunas + bola para andar (Shift sostenido) y planeo (Espacio sostenido al caer)</div>
 <canvas id="cam" width="320" height="240"></canvas>
 <script>
   const estado = document.getElementById('estado');
@@ -76,7 +76,7 @@ const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 // --- Perfil de calidad según plataforma y placa (20/12) ---
 // alta = Windows/Mac con GPU: lo de siempre, sin cambios. media = Linux con GPU (ANGLE sobre GL suele rendir menos
 // que D3D11, y GNOME/Wayland con escalado fraccional sube devicePixelRatio). baja = Chrome sin GPU (SwiftShader,
-// llvmpipe) o Linux que no llega a ~40 fps al empezar a pelear. Forzar: ?calidad=alta|media|baja (queda guardada;
+// llvmpipe) o una PC que ni con la resolución al mínimo llega a 30 fps. Forzar: ?calidad=alta|media|baja (queda guardada;
 // ?calidad=auto la borra), ?plataforma=linux simula Linux en otra PC. window.perfilInfo() para pruebas.
 const PERFIL = (() => {
   const q = new URLSearchParams(location.search);
@@ -95,10 +95,10 @@ const PERFIL = (() => {
     media: { pr: 1, aa: false, sombra: 1024, suave: false, muestras: 0, brillo: true, extras: true, cesped: 200 },
     baja: { pr: 0.6, aa: false, sombra: 0, suave: false, muestras: 0, brillo: false, extras: false, cesped: 0 },
   };
-  // Solo se vigilan los fps (y se puede bajar en vivo) en Linux o sin GPU: Windows no cambia nunca solo.
-  return { so, gpu, software, backend, nivel, auto, forzada: nivel !== auto, vigilar: (so === 'linux' || software) && !['alta', 'media', 'baja'].includes(guardada), ...NIVELES[nivel] };
+  // La resolución se adapta sola en cualquier PC (CALIDAD, más abajo), salvo que se fuerce un nivel. ?adaptar=0 la deja quieta (mediciones).
+  return { so, gpu, software, backend, nivel, auto, forzada: nivel !== auto, vigilar: q.get('adaptar') !== '0' && !['alta', 'media', 'baja'].includes(guardada), ...NIVELES[nivel] };
 })();
-window.perfilInfo = () => ({ so: PERFIL.so, gpu: PERFIL.gpu, software: PERFIL.software, backend: PERFIL.backend, nivel: PERFIL.nivel, pr: render.getPixelRatio(), sombras: render.shadowMap.enabled && sol.castShadow, brillo: PERFIL.brillo, cesped: PERFIL.cesped, bajada: !!PERFIL.bajada });
+window.perfilInfo = () => ({ so: PERFIL.so, gpu: PERFIL.gpu, software: PERFIL.software, backend: PERFIL.backend, nivel: PERFIL.nivel, pr: render.getPixelRatio(), sombras: render.shadowMap.enabled && sol.castShadow, brillo: PERFIL.brillo, cesped: PERFIL.cesped, bajada: !!PERFIL.bajada, paso: CALIDAD.paso, escala: CALIDAD.escalas[CALIDAD.paso] });
 
 // --- Render, cielo y luces ---
 const render = new THREE.WebGLRenderer({ antialias: PERFIL.aa, powerPreference: 'high-performance' });
@@ -166,8 +166,7 @@ compositor.addPass(new RenderPass(escena, camara));
 const pasoBrillo = new UnrealBloomPass(new THREE.Vector2(innerWidth / 2, innerHeight / 2), 0.35, 0.5, 0.9);
 pasoBrillo.enabled = PERFIL.brillo;
 compositor.addPass(pasoBrillo);
-// Bajar en vivo (solo Linux o sin GPU): se miden los primeros 4 s de pelea; si el cuadro típico pasa de 25 ms (<40 fps)
-// se baja a 'baja' una vez. Si después sigue por debajo de ~30 fps, se muestra el aviso de cómo prender la GPU.
+// Último recurso: sin sombras, brillo, césped ni pintura. Si después sigue por debajo de ~30 fps, se muestra el aviso de cómo prender la GPU.
 function bajarCalidad() {
   if (PERFIL.bajada || PERFIL.nivel === 'baja') return; PERFIL.bajada = true;
   Object.assign(PERFIL, { nivel: 'baja', pr: 0.6, brillo: false, extras: false, cesped: 0 });
@@ -194,19 +193,64 @@ if (!PERFIL.gpu) { // el lienzo de prueba a veces no da contexto (ANGLE sobre GL
   if (PERFIL.software && !PERFIL.forzada) { PERFIL.vigilar = true; bajarCalidad(); }
 }
 if (PERFIL.software) addEventListener('load', () => avisoGPU(false));
+// --- Calidad que se adapta sola, en cualquier PC y sistema (29/12) ---
+// Mira los cuadros de la pelea de a 3 s. Si no llega a 60, baja la resolución un escalón (más si va muy lento) y se fija si sirvió: si los fps
+// no mejoran, el freno es el procesador y vuelve atrás en vez de empeorar la imagen para nada. Con todo bien un rato, prueba subir; si ese
+// escalón no aguanta, baja y espera el doble antes de volver a probar. Recuerda dónde quedó. A 60 fps no toca nada.
+const CALIDAD = { escalas: [1, 0.88, 0.77, 0.67, 0.58], paso: 0, ventana: 3000, lento: 18.2, bien: 17.4, subir: 20000, noSirve: 0, cambios: [] };
+function ponerPaso(n, motivo) {
+  CALIDAD.paso = Math.max(0, Math.min(CALIDAD.escalas.length - 1, n));
+  render.setPixelRatio(Math.min(devicePixelRatio, PERFIL.pr) * CALIDAD.escalas[CALIDAD.paso]); compositor.setPixelRatio(render.getPixelRatio());
+  dispatchEvent(new Event('resize')); // los que copian el tamaño (pintura, aire) se enteran por acá
+  CALIDAD.cambios.push([Math.round(performance.now() / 1000), CALIDAD.paso, motivo]); if (CALIDAD.cambios.length > 20) CALIDAD.cambios.shift();
+  guardarPaso(CALIDAD.paso);
+}
+const guardarPaso = n => { try { localStorage.setItem('calidadPaso', [PERFIL.bajada ? 'baja' : n, Date.now(), PERFIL.gpu].join('|')); } catch {} };
 if (PERFIL.vigilar) {
-  let ts = [], etapa = 0;
-  const vigila = t => {
-    if (window.enMenu || document.hidden) ts = []; else ts.push(t);
-    if (ts.length > 1 && t - ts[0] > 4000) {
-      const d = ts.slice(1).map((x, i) => x - ts[i]).sort((a, b) => a - b), medio = d[d.length >> 1]; ts = [];
-      if (etapa === 0 && medio > 25) { bajarCalidad(); etapa = 1; }
-      else if (etapa === 1) { if (medio > 33) avisoGPU(true); etapa = 2; }
-      else etapa = Math.max(etapa, 1) + 1;
+  try { const [n, cuando, placa] = (localStorage.getItem('calidadPaso') || '').split('|');
+    if (placa !== PERFIL.gpu || Date.now() - cuando > 3 * 864e5) ; // otra placa, o hace más de 3 días: se mide de nuevo
+    else if (n === 'baja') setTimeout(() => { bajarCalidad(); ponerPaso(0, 'recordado'); });
+    else if (+n > 0) setTimeout(ponerPaso, 0, +n, 'recordado'); } catch {}
+  let ts = [], lentas = 0, prueba = null, bienDesde = 0, noAntes = 0, espera = CALIDAD.subir, avisada = false;
+  // Promedio del cuadro sin los dos peores: un tirón suelto no es falta de placa.
+  const cuadros = () => ts.slice(1).map((x, i) => x - ts[i]).sort((a, b) => a - b).slice(0, -2);
+  const alMinimo = () => { bajarCalidad(); ponerPaso(0, 'nivel bajo'); }; // la resolución del nivel bajo ya es 0,6
+  const decidir = (ms, t, clavado) => { // clavado: todos los cuadros duran lo mismo (pantalla de 30 Hz o ahorro de batería), no es falta de PC
+    const tope = CALIDAD.escalas.length - 1, quedaNivel = !PERFIL.bajada && PERFIL.nivel !== 'baja';
+    if (prueba) { // recién cambió: ¿sirvió?
+      const p = prueba; prueba = null; bienDesde = t;
+      if (p.sube) { if (ms > CALIDAD.lento) { ponerPaso(p.de, 'no aguantó'); espera *= 2; } else if (ms > CALIDAD.bien) prueba = p; return; }
+      if (ms > p.ms * 0.95) { CALIDAD.noSirve++; noAntes = t + 20000 * 2 ** CALIDAD.noSirve; ponerPaso(p.de, 'bajar no sirvió'); if (ms > 25 && !clavado && quedaNivel) alMinimo(); } // frena el procesador: ahí ayuda sacar sombras
+      return;
     }
-    if (etapa < 2) requestAnimationFrame(vigila);
+    if (ms <= CALIDAD.lento) {
+      lentas = 0; if (ms > CALIDAD.bien) bienDesde = t;
+      if (CALIDAD.paso && t - bienDesde > espera) { prueba = { sube: true, de: CALIDAD.paso }; ponerPaso(CALIDAD.paso - 1, 'anda bien'); }
+      return;
+    }
+    bienDesde = t;
+    if (++lentas < 2 && ms < 25) return; // una ventana apenas lenta puede ser casualidad
+    lentas = 0;
+    if (CALIDAD.paso === tope) {
+      if (ms > 33 && quedaNivel) alMinimo();
+      else if (ms > 33 && !avisada) { avisada = true; avisoGPU(true); }
+      return;
+    }
+    if (t < noAntes) return;
+    prueba = { ms, de: CALIDAD.paso }; ponerPaso(CALIDAD.paso + (ms > 33 ? 3 : ms > 24 ? 2 : 1), Math.round(1000 / ms) + ' fps');
+  };
+  let quieto = 0, mapa = '', antes = 0;
+  const vigila = t => {
+    requestAnimationFrame(vigila);
+    const m = window.MAPA?.actual || ''; if (window.enMenu || document.hidden || m !== mapa) { mapa = m; ts = []; quieto = t + 4000; } // al arrancar una pelea se compilan efectos: no cuenta
+    if (t - antes > 250) ts = []; antes = t; // pestaña tapada o pausa
+    if (t < quieto) return;
+    ts.push(t);
+    if (t - ts[0] < CALIDAD.ventana || ts.length < 10) return;
+    const paso = CALIDAD.paso, d = cuadros(); decidir(d.reduce((s, x) => s + x, 0) / d.length, t, d[d.length * 0.9 | 0] - d[d.length * 0.1 | 0] < 2); ts = []; if (CALIDAD.paso !== paso) quieto = t + 700;
   };
   requestAnimationFrame(vigila);
+  CALIDAD.decidir = decidir; // pruebas
 }
 compositor.addPass(new OutputPass());
 addEventListener('resize', () => { camara.aspect = innerWidth / innerHeight; camara.updateProjectionMatrix(); render.setSize(innerWidth, innerHeight); compositor.setSize(innerWidth, innerHeight); });
@@ -414,7 +458,10 @@ const puntosMat = new THREE.ShaderMaterial({
 });
 const nube = new THREE.Points(geoPart, puntosMat); nube.frustumCulled = false; escena.add(nube);
 let proximaPart = 0;
+// La copia del maestro (combate/72-maestro-gemelo.js) no dibuja: ni partículas ni el cuerpo de su rival (29/12).
+const SIN_DIBUJO = new URLSearchParams(location.search).has('gemelo');
 function emitir(n, pos, { color, tam = 0.1, vida = 0.8, vel = 2, sube = 0, g = 0, freno = 0, alfa = 0.8, crece = 0, radio = 0.1, dir = null }) {
+  if (SIN_DIBUJO) return;
   for (let i = 0; i < n; i++) {
     const q = part[proximaPart++ % MAX], azar = V().randomDirection();
     q.p.copy(pos).addScaledVector(azar, radio * Math.random());
@@ -424,7 +471,10 @@ function emitir(n, pos, { color, tam = 0.1, vida = 0.8, vel = 2, sube = 0, g = 0
   }
 }
 function moverParticulas(dt) {
+  let algo = false; // las apagadas se escriben una sola vez; sin ninguna prendida no se manda nada a la placa
   part.forEach((q, i) => {
+    if (q.vida > 0) q.quieta = false; else if (q.quieta) return; else q.quieta = true;
+    algo = true;
     if (q.vida > 0) {
       q.vida -= dt; q.v.y -= q.g * dt; q.v.multiplyScalar(Math.max(0, 1 - q.freno * dt)); q.p.addScaledVector(q.v, dt);
       q.tam += q.crece * dt;
@@ -433,7 +483,7 @@ function moverParticulas(dt) {
     aPos.setXYZ(i, q.p.x, q.p.y, q.p.z); aColor.setXYZ(i, q.color.r, q.color.g, q.color.b);
     aTam.setX(i, q.vida > 0 ? q.tam : 0); aAlfa.setX(i, Math.max(0, q.alfa * Math.min(1, q.vida / q.dura * 2)));
   });
-  aPos.needsUpdate = aColor.needsUpdate = aTam.needsUpdate = aAlfa.needsUpdate = true;
+  if (algo) aPos.needsUpdate = aColor.needsUpdate = aTam.needsUpdate = aAlfa.needsUpdate = true;
 }
 const GOTA = { color: 0x8fd0f5, tam: 0.055, g: 14, alfa: 0.85 };
 const ESPUMA = { color: 0xeefaff, tam: 0.18, g: 5, freno: 2.5, alfa: 0.38, crece: 0.5 };
@@ -2717,6 +2767,7 @@ luzMat.uniforms = puntosMat.uniforms; luzMat.blending = THREE.AdditiveBlending;
 const nubeLuz = new THREE.Points(geoLuz, luzMat); nubeLuz.frustumCulled = false; escena.add(nubeLuz);
 let proximaLuz = 0;
 function destello(n, pos, { tam = 0.25, vida = 0.5, vel = 1, sube = 0, g = 0, freno = 1, alfa = 0.55, crece = 0, radio = 0.1, color = null, dir = null }) {
+  if (SIN_DIBUJO) return;
   for (let i = 0; i < n; i++) {
     const q = luces[proximaLuz++ % MAXL];
     q.p.copy(pos).addScaledVector(V().randomDirection(), radio * Math.random());
@@ -2728,7 +2779,10 @@ function destello(n, pos, { tam = 0.25, vida = 0.5, vel = 1, sube = 0, g = 0, fr
 }
 const BRASA = { tam: 0.05, vida: 1.2, vel: 3, g: 6, freno: 0.5, alfa: 1, color: [3, 1.3, 0.25] };
 function moverLuces(dt) {
+  let algo = false;
   luces.forEach((q, i) => {
+    if (q.vida > 0) q.quieta = false; else if (q.quieta) return; else q.quieta = true;
+    algo = true;
     if (q.vida > 0) {
       q.vida -= dt; q.v.y -= q.g * dt; q.v.multiplyScalar(Math.max(0, 1 - q.freno * dt)); q.p.addScaledVector(q.v, dt);
       q.tam = Math.max(0, q.tam + q.crece * dt);
@@ -2740,7 +2794,7 @@ function moverLuces(dt) {
     lPos.setXYZ(i, q.p.x, q.p.y, q.p.z); lColor.setXYZ(i, q.color.r, q.color.g, q.color.b);
     lTam.setX(i, q.vida > 0 ? q.tam : 0); lAlfa.setX(i, Math.max(0, q.alfa * Math.min(1, q.vida / q.dura * 2)));
   });
-  lPos.needsUpdate = lColor.needsUpdate = lTam.needsUpdate = lAlfa.needsUpdate = true;
+  if (algo) lPos.needsUpdate = lColor.needsUpdate = lTam.needsUpdate = lAlfa.needsUpdate = true;
 }
 
 const RUIDO_GLSL = `
@@ -3604,6 +3658,219 @@ function pasoElementos(dt, mano) {
 }
 cambiarElemento('agua');
 
+// --- La mano y la cara se leen en otro hilo (29/12) ---
+// MediaPipe espera a la placa en cada lectura (7 a 18 ms, más de 20 veces por segundo). Hecho en el hilo del juego se comía el
+// cuadro entero: era la causa principal de los bajones de fps (docs/estudio-rendimiento-2026-12-29.md). Acá el juego manda el
+// cuadro de la cámara, sigue de largo y usa el resultado en el primer cuadro después de que llega.
+// La cara va en un segundo hilo, sin tocar la placa: juntas, la cara hacía otra espera y la mano caía de 27 a 16 lecturas por
+// segundo en el Bosque. La mano va en la placa (10 a 25 ms por lectura); en procesador tarda unos 40 (medido), pero no depende de
+// cuánto trabajo tenga la placa: si está ahogada y la mano tarda más que eso, elegirMotor() prueba el procesador y se queda con el mejor.
+// En procesador una lectura tarda más de lo que tarda en llegar el cuadro siguiente (35 contra 33 ms) y se perdía uno de cada tres: con
+// 8 núcleos o más, dos hilos se alternan los cuadros (LECTOR.par).
+// ?motor=placa, procesador o procesador1 (un solo hilo) lo fija, para medir.
+// Si el navegador no puede (sin Worker u OffscreenCanvas) o el hilo falla, se lee como antes, en el del juego.
+// Medido (29/12, Bosque contra el maestro): de 56 a 60 fps sin cuadros perdidos, 26 lecturas por segundo, 37 ms de atraso. ?lector=juego vuelve a la forma vieja.
+// window.lectorInfo() da los números.
+const MP = 'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14';
+const MODELO_MANO = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+const MODELO_CARA = 'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite';
+const UMBRAL_MANO = 0.35; // MediaPipe trae 0,5: con imagen oscura o movida descartaba la mano
+const opcionesMano = delegado => ({ baseOptions: { modelAssetPath: MODELO_MANO, delegate: delegado }, runningMode: 'VIDEO', numHands: 1,
+  minHandDetectionConfidence: UMBRAL_MANO, minHandPresenceConfidence: UMBRAL_MANO, minTrackingConfidence: UMBRAL_MANO });
+const opcionesCara = delegado => ({ baseOptions: { modelAssetPath: MODELO_CARA, delegate: delegado }, runningMode: 'VIDEO', minDetectionConfidence: 0.5 });
+const LUZ_BAJA = 100; // brillo medio de la imagen (0 a 255) desde el que ya no hace falta aclararla
+const CADA_CARA = 80; // ms entre lecturas de la cara: se suaviza mucho (CARA.suave), no hace falta leer cada cuadro
+const MOTOR = { lento: 45, tanda: 40, calienta: 5000, nucleos: 8 }; // ms por lectura desde los que conviene probar otro motor; lecturas que se promedian; ms de juego que no cuentan (se están compilando los efectos); núcleos para usar dos hilos
+const MOTOR_FIJO = /[?&]motor=(placa|procesador1?)\b/.exec(location.search)?.[1] || '';
+
+const LECTOR = { hilo: null, libre: true, enviado: 0, caraFallo: false, lectura: null, ultima: 0, par: null, parLibre: false, parEnviado: 0, cara: null, caraArmando: false, caraLibre: true, caraUltima: 0, nariz: undefined, atraso: 0, lecturas: 0, salteados: 0, fallas: 0, motivo: '', motor: { con: '', lista: [], desde: 0, fijo: !!MOTOR_FIJO } };
+// MediaPipe en modo procesador igual sube la imagen a la placa y la vuelve a bajar (texImage2D y readPixels, nada más): ahí hace la
+// cola detrás del juego. Este lienzo le contesta esas dos llamadas con los píxeles que ya tenemos. Lo demás va al WebGL de verdad.
+// Uso (dentro de un hilo): const s = sinPlaca(); crear el detector con { canvas: s.lienzo } y leer await s.imagen(cuadro).
+function sinPlaca() {
+  const lienzo = new OffscreenCanvas(1, 1), pedir = lienzo.getContext.bind(lienzo), cuadro = { width: 0, height: 0 };
+  let gl = null, pixeles = null, plano = null, directo = true;
+  lienzo.getContext = (...a) => {
+    if (gl || !(gl = pedir(...a))) return gl;
+    const sube = gl.texImage2D.bind(gl), baja = gl.readPixels.bind(gl);
+    gl.texImage2D = (...x) => { if (x[5] !== cuadro) sube(...x); };
+    gl.readPixels = (x, y, w, h, f, t, donde, desde) => { if (w === cuadro.width && h === cuadro.height && pixeles) donde.set(pixeles, desde || 0); else baja(x, y, w, h, f, t, donde, desde); };
+    return gl;
+  };
+  async function imagen(img) {
+    const w = cuadro.width = img.displayWidth || img.width, h = cuadro.height = img.displayHeight || img.height, r = img.visibleRect;
+    // Directo del cuadro de cámara a memoria (Chrome 127+). Si no se puede, por un lienzo común.
+    if (directo && r && r.width === w && r.height === h) try {
+      if (pixeles?.length !== w * h * 4 || !(pixeles instanceof Uint8Array)) pixeles = new Uint8Array(w * h * 4);
+      await img.copyTo(pixeles, { format: 'RGBA' }); return cuadro;
+    } catch { directo = false; }
+    if (plano?.canvas.width !== w || plano.canvas.height !== h) plano = new OffscreenCanvas(w, h).getContext('2d', { willReadFrequently: true });
+    plano.drawImage(img, 0, 0, w, h); pixeles = plano.getImageData(0, 0, w, h).data; return cuadro;
+  }
+  return { lienzo, imagen };
+}
+// Las dos que siguen corren adentro de su hilo: no ven nada del juego. No son de tipo módulo porque MediaPipe carga su wasm con importScripts.
+function hiloMano() {
+  let V, archivos, ops, luzT = 0, usa = 'GPU'; const motor = {}, armando = {}; // motor.GPU y motor.CPU
+  const chico = new OffscreenCanvas(80, 60).getContext('2d', { willReadFrequently: true }), texto = e => String(e && e.message || e);
+  // Con poca luz el detector lee una copia aclarada: pierde menos la mano (medido, docs/estudio-manos.md). Con buena luz va la imagen directa.
+  const claro = new OffscreenCanvas(640, 480).getContext('2d'); let luzAntes = -1;
+  function aclarar(img) {
+    if (!ops.aclara || luzAntes < 0 || luzAntes >= ops.aclara || !('filter' in claro)) return img;
+    const w = img.displayWidth || img.width, h = img.displayHeight || img.height; if (claro.canvas.width !== w || claro.canvas.height !== h) Object.assign(claro.canvas, { width: w, height: h });
+    claro.filter = `brightness(${Math.min(1.9, Math.max(1, 125 / (luzAntes || 1))).toFixed(2)}) contrast(1.15)`; claro.drawImage(img, 0, 0, w, h); return claro.canvas;
+  }
+  async function manoCon(delegado) {
+    const s = delegado === 'CPU' ? sinPlaca() : null, d = await V.HandLandmarker.createFromOptions(archivos, s ? { ...ops.manoCPU, canvas: s.lienzo } : ops.manoGPU);
+    return async (img, t) => d.detectForVideo(s ? await s.imagen(img) : img, t);
+  }
+  const preparar = d => { armando[d] ||= manoCon(d).then(x => motor[d] = x).catch(e => console.warn('detector ' + d, e)); };
+  async function armar(d) {
+    ops = d; V = await import(d.mp + '/vision_bundle.mjs'); archivos = await V.FilesetResolver.forVisionTasks(d.mp + '/wasm');
+    usa = d.delegado;
+    try { motor[usa] = await manoCon(usa); } catch (e) { if (usa === 'CPU') throw e; usa = 'CPU'; motor.CPU = await manoCon('CPU'); }
+    armando[usa] = true; postMessage({ que: 'listo', delegado: usa });
+    // La primera lectura compila lo de la placa (hasta 4 s): se hace ya, con una imagen negra, mientras estás en el menú.
+    const t0 = performance.now(), negra = new OffscreenCanvas(640, 480); negra.getContext('2d').fillRect(0, 0, 640, 480);
+    await motor[usa](negra, 1); postMessage({ que: 'caliente', ms: performance.now() - t0 });
+  }
+  async function leer({ imagen, t, conCpu }) {
+    try {
+      const con = motor[usa] ? usa : usa === 'CPU' ? 'GPU' : 'CPU', t0 = performance.now(), lee = aclarar(imagen), r = await motor[con](lee, t), ms = performance.now() - t0; // el nuevo entra cuando está listo
+      let luz = null, cpuVe = null;
+      if (t - luzT > 1000) {
+        luzT = t; chico.drawImage(imagen, 0, 0, 80, 60);
+        const d = chico.getImageData(0, 0, 80, 60).data; let s = 0; for (let i = 0; i < d.length; i += 4) s += d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11;
+        luz = luzAntes = s / (d.length / 4);
+      }
+      postMessage({ que: 'mano', t, ms, con, luz, puntos: r.landmarks[0] || null, mundo: r.worldLandmarks[0] || null });
+      if (conCpu) {
+        if (motor.CPU) cpuVe = !!(await motor.CPU(lee, t)).landmarks[0]; else preparar('CPU');
+      }
+      postMessage({ que: 'fin', cpuVe });
+    } catch (e) { postMessage({ que: 'fallo', error: texto(e) }); }
+    finally { imagen.close(); }
+  }
+  onmessage = async ({ data: d }) => {
+    if (d.que === 'armar') armar(d).catch(e => postMessage({ que: 'nolisto', error: texto(e) }));
+    else if (d.que === 'leer') leer(d);
+    else if (d.que === 'usar') { usa = d.delegado; preparar(usa); }
+  };
+}
+function hiloCara() {
+  let cara; const s = sinPlaca(), texto = e => String(e && e.message || e);
+  onmessage = async ({ data: d }) => {
+    try {
+      if (d.que === 'armar') {
+        const V = await import(d.mp + '/vision_bundle.mjs');
+        cara = await V.FaceDetector.createFromOptions(await V.FilesetResolver.forVisionTasks(d.mp + '/wasm'), { ...d.cara, canvas: s.lienzo });
+        return postMessage({ que: 'listo' });
+      }
+      const t0 = performance.now(); let n;
+      try { n = cara.detectForVideo(await s.imagen(d.imagen), d.t).detections[0]?.keypoints?.[2]; } finally { d.imagen.close(); }
+      postMessage({ que: 'cara', ms: performance.now() - t0, nariz: n ? { x: n.x, y: n.y } : null });
+    } catch (e) { postMessage({ que: 'nolisto', error: texto(e) }); }
+  };
+}
+const crearHilo = f => new Worker(URL.createObjectURL(new Blob([sinPlaca + `\n(${f})()`], { type: 'text/javascript' })));
+// Arma el hilo. Devuelve el delegado con que quedó (GPU o CPU); si no se puede, tira error y el que llama usa la forma vieja.
+function armarLector(delegado) {
+  return new Promise((bien, mal) => {
+    if (/[?&]lector=juego/.test(location.search)) return mal(new Error('apagado con ?lector=juego'));
+    if (typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined' || typeof createImageBitmap === 'undefined') return mal(new Error('el navegador no tiene Worker u OffscreenCanvas'));
+    if (MOTOR_FIJO) delegado = MOTOR_FIJO === 'placa' ? 'GPU' : 'CPU';
+    const w = crearHilo(hiloMano);
+    const no = e => { clearTimeout(tope); w.terminate(); mal(new Error(e)); }, tope = setTimeout(no, 45000, 'el hilo tardó demasiado en arrancar');
+    w.onerror = e => { e.preventDefault?.(); no(e.message || 'el hilo no arrancó'); };
+    w.onmessage = ({ data: d }) => {
+      if (d.que === 'nolisto') return no(d.error);
+      if (d.que !== 'listo') return;
+      clearTimeout(tope); LECTOR.hilo = w; w.onmessage = recibirLectura; w.onerror = e => dejarLector(e.message || 'error en el hilo');
+      if (d.delegado === 'CPU') armarPar();
+      bien(d.delegado);
+    };
+    w.postMessage({ que: 'armar', mp: MP, delegado, manoGPU: opcionesMano('GPU'), manoCPU: opcionesMano('CPU'), aclara: clasico('trazos') ? 0 : LUZ_BAJA });
+  });
+}
+// El segundo hilo de la mano, solo en procesador. Si no arranca o falla, se sigue con uno.
+function armarPar() {
+  if (LECTOR.par || MOTOR_FIJO === 'procesador1' || (navigator.hardwareConcurrency || 1) < MOTOR.nucleos) return;
+  const w = LECTOR.par = crearHilo(hiloMano), no = e => { console.warn('segundo hilo de la mano', e); w.terminate(); LECTOR.par = null; LECTOR.parLibre = false; };
+  w.onerror = e => { e.preventDefault?.(); no(e.message); };
+  w.onmessage = ({ data: d }) => {
+    if (d.que === 'nolisto' || d.que === 'fallo') no(d.error);
+    else if (d.que === 'caliente' || d.que === 'fin') LECTOR.parLibre = true;
+    else if (d.que === 'mano') llego(d);
+  };
+  w.postMessage({ que: 'armar', mp: MP, delegado: 'CPU', manoGPU: opcionesMano('GPU'), manoCPU: opcionesMano('CPU'), aclara: clasico('trazos') ? 0 : LUZ_BAJA });
+}
+// Con dos hilos una lectura vieja puede llegar después que una nueva: se descarta.
+function llego(d) { if (d.t < LECTOR.ultima) return; LECTOR.ultima = d.t; LECTOR.lectura = d; LECTOR.fallas = 0; elegirMotor(d.con, d.ms); }
+function recibirLectura({ data: d }) {
+  if (d.que === 'mano') return llego(d);
+  if (d.que === 'caliente') { LECTOR.calienta = Math.round(d.ms); return; }
+  LECTOR.libre = true;
+  if (d.que === 'fallo') { console.warn('lectura de la mano', d.error); if (++LECTOR.fallas >= 5) dejarLector(d.error); return; }
+  if (d.cpuVe !== null) resultadoCpu(d.cpuVe);
+}
+// Se queda con el motor que lee más rápido en esta PC. Solo prueba el otro si el de la placa anda lento, y como mucho una vez.
+function elegirMotor(con, ms) {
+  const m = LECTOR.motor; if (con !== CAM.delegado || m.fijo) return;
+  if (con !== m.con) { m.con = con; m.lista = []; m.desde = performance.now(); }
+  if (window.enMenu || performance.now() - m.desde < MOTOR.calienta) return;
+  m.lista.push(ms); if (m.lista.length < MOTOR.tanda) return;
+  const medio = m.lista.sort((a, b) => a - b)[MOTOR.tanda >> 1]; m.lista = []; m[con] = +medio.toFixed(1);
+  if (con === 'GPU' ? medio < MOTOR.lento : !m.GPU || medio < m.GPU) { if (con === 'CPU') m.fijo = true; return; }
+  if (con === 'CPU') m.fijo = true; // tampoco: vuelve a la placa y no prueba más
+  usarMotor(con === 'GPU' ? 'CPU' : 'GPU');
+}
+function usarMotor(delegado) { CAM.delegado = delegado; LECTOR.hilo.postMessage({ que: 'usar', delegado }); if (delegado === 'CPU') armarPar(); }
+// La cara, en su hilo. Se arma recién cuando hace falta (se puede apagar en Opciones).
+function armarHiloCara() {
+  LECTOR.caraArmando = true;
+  const no = e => { console.warn('detector de cara', e); w?.terminate(); LECTOR.cara = null; LECTOR.caraFallo = true; }; let w = null;
+  try { w = crearHilo(hiloCara); } catch (e) { return no(e); }
+  w.onerror = e => no(e.message);
+  w.onmessage = ({ data: d }) => {
+    if (d.que === 'nolisto') return no(d.error);
+    if (d.que === 'listo') { LECTOR.cara = w; return; }
+    LECTOR.caraLibre = true; LECTOR.nariz = d.nariz; LECTOR.caraMs = d.ms;
+  };
+  w.postMessage({ que: 'armar', mp: MP, cara: opcionesCara('CPU') });
+}
+function mandarCara(t) {
+  if (!LECTOR.cara) { if (!LECTOR.caraArmando) armarHiloCara(); return; }
+  if (!LECTOR.caraLibre || t - LECTOR.caraUltima < CADA_CARA) return;
+  LECTOR.caraLibre = false; LECTOR.caraUltima = t;
+  const mandar = imagen => LECTOR.cara ? LECTOR.cara.postMessage({ que: 'leer', imagen, t }, [imagen]) : imagen.close(), no = e => { console.warn('cuadro para la cara', e); LECTOR.caraLibre = true; };
+  if (typeof VideoFrame === 'undefined') createImageBitmap(video).then(mandar).catch(no);
+  else try { mandar(new VideoFrame(video)); } catch (e) { no(e); }
+}
+// Manda el cuadro de cámara de ahora al hilo libre que hace más que no lee, si hay (si no, se saltea: vale más el próximo que uno viejo).
+function mandarCuadro(t, conCpu) {
+  const aPar = LECTOR.par && LECTOR.parLibre && !conCpu && CAM.delegado === 'CPU' && (!LECTOR.libre || LECTOR.parEnviado < LECTOR.enviado);
+  if (!LECTOR.libre && !aPar) {
+    LECTOR.salteados++;
+    if (t - LECTOR.enviado > 30000 && !document.hidden) dejarLector('el hilo no contesta');
+    return false;
+  }
+  if (aPar) { LECTOR.parLibre = false; LECTOR.parEnviado = t; } else { LECTOR.libre = false; LECTOR.enviado = t; }
+  // La imagen tiene que salir YA: así la placa lee la mano antes de recibir el dibujo de este cuadro y no hace la cola detrás.
+  // createImageBitmap contesta recién cuando el juego terminó el cuadro (9 ms después, medido); queda para los que no tienen VideoFrame.
+  const mandar = imagen => { const w = aPar ? LECTOR.par : LECTOR.hilo; if (w) w.postMessage({ que: 'leer', imagen, t, conCpu }, [imagen]); else imagen.close(); };
+  const no = e => { console.warn('cuadro de cámara', e); if (aPar) LECTOR.parLibre = true; else LECTOR.libre = true; if (++LECTOR.fallas >= 5) dejarLector(e.message); };
+  if (typeof VideoFrame === 'undefined') createImageBitmap(video).then(mandar).catch(no);
+  else try { mandar(new VideoFrame(video)); } catch (e) { no(e); }
+  return true;
+}
+// El hilo se rompió en plena partida: se sigue leyendo en el hilo del juego.
+function dejarLector(motivo) {
+  if (!LECTOR.hilo) return;
+  console.warn('[cámara] leo la mano en el hilo del juego:', motivo);
+  LECTOR.hilo.terminate(); LECTOR.par?.terminate(); LECTOR.cara?.terminate(); LECTOR.hilo = LECTOR.par = LECTOR.cara = null; LECTOR.parLibre = false; LECTOR.motivo = motivo; LECTOR.lectura = null; LECTOR.nariz = undefined; detector = null;
+  detectorEnElJuego().catch(e => { estado.textContent = 'Sin detector de manos: ' + e.message; });
+}
+window.lectorInfo = () => ({ enHilo: !!LECTOR.hilo, hilos: LECTOR.par ? 2 : 1, motores: { usa: CAM.delegado, GPU: LECTOR.motor.GPU, CPU: LECTOR.motor.CPU }, motivo: LECTOR.motivo, lecturas: LECTOR.lecturas, salteados: LECTOR.salteados, atraso: LECTOR.lecturas ? +(LECTOR.atraso / LECTOR.lecturas).toFixed(1) : 0, calienta: LECTOR.calienta, caraMs: +(LECTOR.caraMs || 0).toFixed(1), msEnElJuego: +CAM.hilo.toFixed(1) });
 // --- Teclado ---
 const teclas = {};
 // Esquive: Shift pega un salto corto hacia donde vas (sin WASD, hacia atrás); si lo dejás apretado, corrés.
@@ -3676,13 +3943,18 @@ addEventListener('keydown', async e => {
   try { localStorage.setItem('exposicionCam', exposicion); } catch {}
   estado.textContent = 'Cámara: ' + await ponerExposicion() + ' (O para cambiar)';
 });
+// Forma vieja: el detector vive en el hilo del juego y cada lectura lo frena. Solo si no hay otro hilo (79-lector.js).
+async function detectorEnElJuego() {
+  CAM.archivos = await FilesetResolver.forVisionTasks(MP + '/wasm');
+  let pedido = CAM.delegado, d;
+  try { d = await crearDetector(pedido); }
+  catch (e) { console.warn('detector GPU', e); pedido = 'CPU'; d = await crearDetector('CPU'); }
+  CAM.delegado = pedido; detector = d;
+}
 async function iniciarCamara() {
   estado.textContent = 'Cargando detector de manos…';
-  CAM.archivos = await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
-  let pedido = CAM.delegado;
-  try { detector = await crearDetector(pedido); }
-  catch (e) { console.warn('detector GPU', e); pedido = 'CPU'; detector = await crearDetector('CPU'); }
-  CAM.delegado = pedido;
+  try { CAM.delegado = await armarLector(CAM.delegado); detector = LECTOR; }
+  catch (e) { console.info('[cámara] leo la mano en el hilo del juego:', e.message); LECTOR.motivo = e.message; await detectorEnElJuego(); }
   estado.textContent = 'Permití el uso de la cámara';
   video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480, frameRate: { ideal: 30 } } });
   video.requestVideoFrameCallback?.(contarCuadro);
@@ -3695,13 +3967,9 @@ async function iniciarCamara() {
 // juego), el detector en GPU que en algunos Chrome (Linux sobre todo) devuelve vacío sin error, y umbrales altos.
 // ?diag=1 deja una línea fija con los números; window.camaraInfo() los da en la consola.
 const CAM = { delegado: 'GPU', archivos: null, cpu: null, cpuArmando: false, cpuGana: 0, sinManoDesde: 0, ultimaPrueba: 0,
-  luz: -1, oscuro: 0, cuadros: 0, conMano: 0, ms: 0, desde: performance.now(), ultimo: null, diag: /[?&]diag=1/.test(location.search) };
+  luz: -1, oscuro: 0, cuadros: 0, conMano: 0, ms: 0, hilo: 0, pedirCpu: false, desde: performance.now(), ultimo: null, diag: /[?&]diag=1/.test(location.search) };
 try { CAM.delegado = localStorage.getItem('delegadoMano') || (PERFIL.software ? 'CPU' : 'GPU'); } catch {}
-const UMBRAL_MANO = 0.35; // MediaPipe trae 0,5: con imagen oscura o movida descartaba la mano
-const crearDetector = delegado => HandLandmarker.createFromOptions(CAM.archivos, {
-  baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task', delegate: delegado },
-  runningMode: 'VIDEO', numHands: 1, minHandDetectionConfidence: UMBRAL_MANO, minHandPresenceConfidence: UMBRAL_MANO, minTrackingConfidence: UMBRAL_MANO
-});
+const crearDetector = delegado => HandLandmarker.createFromOptions(CAM.archivos, opcionesMano(delegado));
 const avisarCam = txt => { estado.textContent = txt; console.info('[cámara]', txt); };
 // Números del último segundo de juego (en el menú no se lee la cámara).
 window.camaraInfo = () => { const s = pistaCam?.getSettings?.() || {}, v = CAM.ult || { n: 0, mano: 0, ms: 0, seg: 1 };
@@ -3717,7 +3985,7 @@ function revisarCamara(conMano, ahora) {
   if (ahora - (CAM.luzT || 0) > 1000) {
     CAM.luzT = ahora; CAM.v.ms = CAM.ms - (CAM.msAntes || 0); CAM.msAntes = CAM.ms;
     CAM.ult = { ...CAM.v, seg: Math.max(0.2, (ahora - CAM.v.t) / 1000) }; CAM.v = { n: 0, mano: 0, ms: 0, t: ahora };
-    try { const d = ctx.getImageData(0, 0, 320, 240).data; let s = 0, n = 0; for (let i = 0; i < d.length; i += 64) { s += d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11; n++; } CAM.luz = s / n; } catch {}
+    if (!LECTOR.hilo) try { const d = ctx.getImageData(0, 0, 320, 240).data; let s = 0, n = 0; for (let i = 0; i < d.length; i += 64) { s += d[i] * 0.3 + d[i + 1] * 0.59 + d[i + 2] * 0.11; n++; } CAM.luz = s / n; } catch {}
     CAM.oscuro = CAM.luz >= 0 && CAM.luz < 55 ? CAM.oscuro + 1 : 0;
     if (CAM.oscuro >= 2 && EXPOSICIONES[exposicion].valor && CAM.sinManoDesde && ahora - CAM.sinManoDesde > 2000) { // muy oscura con exposición manual: pasar a automática
       exposicion = EXPOSICIONES.findIndex(x => !x.valor); try { localStorage.setItem('exposicionCam', exposicion); } catch {}
@@ -3732,10 +4000,17 @@ function revisarCamara(conMano, ahora) {
   // Si la GPU ya vio la mano (30 lecturas) funciona: no se prueba más (así no hay tirones donde anda bien).
   if (CAM.delegado !== 'GPU' || CAM.conMano >= 30 || !CAM.sinManoDesde || ahora - CAM.sinManoDesde < 1500 || ahora - CAM.ultimaPrueba < 1500) return;
   CAM.ultimaPrueba = ahora;
+  if (LECTOR.hilo) { CAM.pedirCpu = true; return; } // va con el próximo cuadro; contesta en recibirLectura
   if (!CAM.cpu) { if (!CAM.cpuArmando) { CAM.cpuArmando = true; crearDetector('CPU').then(d => CAM.cpu = d).catch(e => console.warn('detector CPU', e)); } return; }
-  if (!CAM.cpu.detectForVideo(video, ahora).landmarks[0]) { CAM.cpuGana = 0; return; }
+  resultadoCpu(!!CAM.cpu.detectForVideo(video, ahora).landmarks[0]);
+}
+function resultadoCpu(ve) {
+  if (CAM.delegado !== 'GPU') return;
+  if (!ve) { CAM.cpuGana = 0; return; }
   if (++CAM.cpuGana < 2) return;
-  detector.close?.(); detector = CAM.cpu; CAM.cpu = null; CAM.delegado = 'CPU';
+  if (LECTOR.hilo) { usarMotor('CPU'); LECTOR.motor.fijo = true; }
+  else { detector.close?.(); detector = CAM.cpu; CAM.cpu = null; }
+  CAM.delegado = 'CPU';
   try { localStorage.setItem('delegadoMano', 'CPU'); } catch {}
   avisarCam('El detector en GPU no veía la mano en esta PC: pasé a CPU (anda igual, gasta algo más de procesador)');
 }
@@ -3774,24 +4049,34 @@ function estabilizar(p, bruto, ahora) {
   while (ahora - historial[0].t > 180) historial.shift();
 }
 function leerMano() {
-  const cuadro = video.requestVideoFrameCallback ? cuadroCam : video.currentTime;
-  if (!detector || video.readyState < 2 || cuadro === ultimoCuadro) return;
+  if (!detector || video.readyState < 2) return;
+  const t0 = performance.now(), cuadro = video.requestVideoFrameCallback ? cuadroCam : video.currentTime, nuevo = cuadro !== ultimoCuadro;
+  if (LECTOR.hilo) { // en otro hilo (79-lector.js): usa lo que llegó y manda el cuadro nuevo
+    if (nuevo && mandarCuadro(t0, CAM.pedirCpu)) { ultimoCuadro = cuadro; CAM.pedirCpu = false; }
+    const l = LECTOR.lectura;
+    if (l) { LECTOR.lectura = null; CAM.ms += l.ms; if (l.luz !== null) CAM.luz = l.luz; LECTOR.lecturas++; LECTOR.atraso += t0 - l.t; usarLectura(l.puntos, l.mundo, l.t); }
+    CAM.hilo += performance.now() - t0;
+    return;
+  }
+  if (!nuevo) return;
   ultimoCuadro = cuadro;
-  const t0 = performance.now();
-  const lectura = detector.detectForVideo(video, t0);
-  CAM.ms += performance.now() - t0;
-  puntos = lectura.landmarks[0] || null;
-  mundo = lectura.worldLandmarks[0] || null;
+  const lectura = detector.detectForVideo(video, t0), ms = performance.now() - t0;
+  CAM.ms += ms; CAM.hilo += ms;
+  usarLectura(lectura.landmarks[0] || null, lectura.worldLandmarks[0] || null, performance.now());
+}
+// t: cuándo se tomó el cuadro (el filtro de la mira mide la velocidad con ese reloj, no con el de llegada).
+function usarLectura(p2, p3, t) {
+  puntos = p2; mundo = p3;
   ctx.save(); ctx.translate(320, 0); ctx.scale(-1, 1); // espejo
-  ctx.drawImage(video, 0, 0, 320, 240);
-  if (puntos) { ctx.fillStyle = '#7fffd4'; for (const p of puntos) { ctx.beginPath(); ctx.arc(p.x * 320, p.y * 240, 4, 0, 7); ctx.fill(); } }
+  ctx.drawImage(HILOS.imagen(t) || video, 0, 0, 320, 240); // la imagen que se leyó, no la de ahora (81-hilos.js)
+  if (puntos && clasico('trazos')) { ctx.fillStyle = '#7fffd4'; for (const p of puntos) { ctx.beginPath(); ctx.arc(p.x * 320, p.y * 240, 4, 0, 7); ctx.fill(); } }
   ctx.restore();
   revisarCamara(!!puntos, performance.now());
   if (puntos) {
     sinVer = 0;
     // Las formas se leen en 3D (metros): la imagen plana confunde dedos que apuntan hacia la cámara.
     const bruto = clasificar(mundo || puntos, puntos);
-    estabilizar(puntos, bruto, performance.now());
+    estabilizar(puntos, bruto, t);
     confirmar(bruto);
   } else {
     if (++sinVer === 1) perdidaDesde = performance.now();
@@ -3805,6 +4090,105 @@ function leerMano() {
 }
 
 
+// --- La mano dibujada con hilos y triángulos (29/12, elegido por Tomi en laboratorio-manos.html; antes eran 21 puntos celestes) ---
+// Suaviza cada punto, tapa los cortes de hasta 250 ms y sigue moviendo la mano entre lectura y lectura. Solo dibuja: los gestos
+// y la mira siguen en 70 y 80. Ninguna regla cuenta lecturas, todo va en ms: anda igual de 9 a 30 lecturas por segundo.
+// ?clasico=trazos vuelve a los puntos. Prueba: node fuente/pruebas/hilos.prueba.js [grabacion.json]
+const HILOS = (() => {
+  const PUENTE = 250, SIN_LECTURAS = 500, SALTO = 1.3, ADELANTO = 120, ACOMODA = 22, CORTE_LARGO = 2000;
+  // En píxeles de cámara (640×480). Casi quieta suaviza; apenas se mueve va cruda: con los números del laboratorio, los hilos
+  // quedaban atrás de la mano (29/12, su grabación con el atraso del lector: error de 51 px contra 25, 9 de cada 10 cuadros).
+  const EURO_H = { corte: 1.6, beta: 0.12, corteVel: 4.5, quieta: 45 };
+  const filtro = (corte, dt) => 1 / (1 + 1 / (2 * Math.PI * corte * dt)), lim = (v, a, b) => Math.min(b, Math.max(a, v));
+  const COL = { agua: ['60,160,255', '205,242,255'], fuego: ['255,96,20', '255,226,150'], tierra: ['96,180,80', '226,240,186'], aire: ['150,214,204', '255,255,255'] };
+  const DEDOS = [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16], [17, 18, 19, 20]], PUNTAS = [4, 8, 12, 16, 20];
+  const HUESOS = [[0, 1], [0, 5], [0, 17], [5, 9], [9, 13], [13, 17], ...DEDOS.flatMap(d => [[d[0], d[1]], [d[1], d[2]], [d[2], d[3]]])];
+  const CARAS = [[0, 1, 5], [0, 5, 9], [0, 9, 13], [0, 13, 17], [1, 2, 5], [2, 3, 5], [5, 6, 9], [6, 9, 10], [6, 7, 10], [7, 10, 11], [7, 8, 11], [8, 11, 12],
+    [9, 10, 13], [10, 13, 14], [10, 11, 14], [11, 14, 15], [11, 12, 15], [12, 15, 16], [13, 14, 17], [14, 17, 18], [14, 15, 18], [15, 18, 19], [15, 16, 19], [16, 19, 20]];
+
+  // m = la mano de la última lectura; antes = la que se estaba dibujando cuando llegó, para pasar de una a otra sin escalón.
+  let m = null, antes = null, perdida = 0, nula = 0, desde = 0, cortes = [], perdidas = 0;
+  const palma = q => ({ x: (q[0].x + q[5].x + q[17].x) / 3, y: (q[0].y + q[5].y + q[17].y) / 3 });
+
+  // p: 21 puntos de la imagen 0..1 sin espejar, o null; t: hora en que se tomó el cuadro (ms).
+  function leer(p, w, t) {
+    if (!p) { if (m) { nula = t; perdida = perdida || t; } return; }
+    const b = p.map(v => ({ x: (1 - v.x) * 640, y: v.y * 480 })), c = palma(b), tam = Math.max(Math.hypot(b[0].x - b[9].x, b[0].y - b[9].y), Math.hypot(b[5].x - b[17].x, b[5].y - b[17].y) * 1.4);
+    let nueva = !m || t - m.t > SIN_LECTURAS;
+    if (m && perdida) {
+      const hueco = t - perdida; if (hueco < CORTE_LARGO) { perdidas++; cortes.push(hueco); if (cortes.length > 200) cortes.shift(); } // más largo no es un corte: bajaste la mano
+      if (nula - m.t > PUENTE || Math.hypot(c.x - m.c.x, c.y - m.c.y) > SALTO * m.tam) nueva = true; // reapareció en otro lado: no estirar los hilos hasta ahí
+    }
+    perdida = 0;
+    if (nueva) { m = { q: b, v: b.map(() => ({ x: 0, y: 0 })), c, tam, t, va: { x: 0, y: 0 }, giro: 0, freno: 0, fue: null, tf: 0 }; antes = null; desde = t; return; }
+    const dt = lim((t - m.t) / 1000, 0.001, 0.2), v = [], q = b.map((n, i) => {
+      const a = m.q[i], va = m.v[i], kv = filtro(EURO_H.corteVel, dt), vx = va.x + ((n.x - a.x) / dt - va.x) * kv, vy = va.y + ((n.y - a.y) / dt - va.y) * kv; v.push({ x: vx, y: vy });
+      const k = Math.max(filtro(EURO_H.corte + EURO_H.beta * Math.max(0, Math.hypot(vx, vy) - EURO_H.quieta), dt), lim((Math.hypot(n.x - a.x, n.y - a.y) / tam - 0.04) / 0.06, 0, 1)); // un salto de verdad va directo
+      return { x: a.x + (n.x - a.x) * k, y: a.y + (n.y - a.y) * k };
+    });
+    // La mano entera se adelanta con la velocidad de la palma: sigue la curva que viene haciendo y, si viene frenando, se adelanta menos.
+    const va = { x: (c.x - m.c.x) / dt, y: (c.y - m.c.y) / dt }, r = Math.hypot(va.x, va.y), r0 = Math.hypot(m.va.x, m.va.y);
+    const giro = r0 > EURO_H.quieta ? lim(Math.atan2(m.va.x * va.y - m.va.y * va.x, m.va.x * va.x + m.va.y * va.y), -1, 1) / dt : 0; antes = antes || m;
+    m = { q, v, c, tam: m.tam + (tam - m.tam) * 0.35, t: Math.max(t, m.t), va, giro, freno: r0 > r ? r / r0 : 1, fue: null, tf: 0 };
+  }
+
+  // Dónde estaría la mano `s` en la hora t. Quieta no se adelanta, para no agrandar el temblor.
+  function lugar(s, t) {
+    const vel = Math.hypot(s.va.x, s.va.y), k = lim(t - s.t, 0, ADELANTO) / 1000 * 0.9 * s.freno * lim((vel / s.tam - 0.5) / 0.7, 0, 1);
+    const g = lim(s.giro * k / 2, -0.6, 0.6), dx = (s.va.x * Math.cos(g) - s.va.y * Math.sin(g)) * k, dy = (s.va.x * Math.sin(g) + s.va.y * Math.cos(g)) * k;
+    const resto = s.fue ? Math.exp((s.tf - t) / ACOMODA) : 0;
+    return s.q.map((p, i) => ({ x: p.x + dx + (s.fue ? s.fue[i].x * resto : 0), y: p.y + dy + (s.fue ? s.fue[i].y * resto : 0) }));
+  }
+  const hay = t => !!m && t - m.t <= SIN_LECTURAS && !(perdida && nula - m.t > PUENTE);
+  function enPixeles(t) {
+    if (!hay(t)) return null;
+    if (!perdida && t <= m.t) return m.q; // la hora de la lectura: tal cual, sin adelantar
+    if (antes) { const a = lugar(antes, t), n = lugar(m, t); m.fue = a.map((p, i) => ({ x: p.x - n[i].x, y: p.y - n[i].y })); m.tf = t - 16; antes = null; }
+    return lugar(m, t);
+  }
+  // 21 puntos 0..1 ya espejados, como se ven en el cuadrito, o null.
+  const puntosEn = t => { const p = enPixeles(t); return p && p.map(q => ({ x: q.x / 640, y: q.y / 480 })); };
+
+  function dibujar(g, ancho, alto, t, elemento) {
+    const px = enPixeles(t); if (!px) return false;
+    const kx = ancho / 640, ky = alto / 480, p = px.map(q => ({ x: q.x * kx, y: q.y * ky })), E = m.tam * kx, s = t / 1000, [col, claro] = COL[elemento] || COL.aire;
+    const poner = l => l.forEach((i, n) => n ? g.lineTo(p[i].x, p[i].y) : g.moveTo(p[i].x, p[i].y));
+    const luz = (w, a) => { for (const [k, al, co] of [[4.5, 0.14, col], [2.1, 0.34, col], [0.9, 0.95, claro]]) { g.lineWidth = w * k; g.strokeStyle = `rgba(${co},${al * a})`; g.stroke(); } }; // halo, cuerpo y centro
+    g.save(); g.globalCompositeOperation = 'lighter'; g.lineCap = g.lineJoin = 'round';
+    g.globalAlpha = lim((t - desde) / 120, 0.15, 1) * (perdida ? lim(1 - (t - perdida) / 400, 0.35, 1) : 1); // aparece y se apaga, no parpadea
+    // Cada triángulo brilla según cuánto se abre.
+    CARAS.forEach((f, i) => { const [a, b, d] = f.map(j => p[j]), ar = Math.abs((b.x - a.x) * (d.y - a.y) - (d.x - a.x) * (b.y - a.y)) / (E * E || 1); g.beginPath(); poner(f); g.fillStyle = `rgba(${col},${lim(ar * 0.9, 0.05, 0.3) * (0.75 + 0.25 * Math.sin(s * 3 + i))})`; g.fill(); });
+    g.beginPath(); for (const f of CARAS) { poner(f); g.closePath(); } g.lineWidth = Math.max(0.6, E * 0.006); g.strokeStyle = `rgba(${col},0.4)`; g.stroke();
+    const w = Math.max(1.1, E * 0.016);
+    g.beginPath(); for (const h of HUESOS) poner(h); luz(w, 0.9);
+    g.beginPath(); poner(PUNTAS); luz(w * 0.65, 0.8); // un hilo une las puntas
+    g.beginPath(); p.forEach((q, i) => { const r = Math.max(1.6, E * (PUNTAS.includes(i) ? 0.065 : 0.036)); g.moveTo(q.x, q.y - r); g.lineTo(q.x + r, q.y); g.lineTo(q.x, q.y + r); g.lineTo(q.x - r, q.y); g.closePath(); }); g.fillStyle = `rgba(${claro},0.95)`; g.fill();
+    g.restore(); return true;
+  }
+  const info = () => { const l = [...cortes].sort((a, b) => a - b), de = k => l.length ? Math.round(l[Math.min(l.length - 1, Math.floor(k * l.length))]) : 0; return { perdidas, hueco: de(0.5), huecoP90: de(0.9) }; };
+  return { leer, hay, puntosEn, dibujar, info, imagen: () => null };
+})();
+
+// En el juego: un lienzo transparente encima del cuadrito de la cámara. La lectura llega 30 a 50 ms después del cuadro: con la imagen
+// de ahora, la malla quedaba despegada de la mano al moverla rápido. Por eso el cuadrito muestra la misma imagen que se leyó
+// (HILOS.imagen, la pide usarLectura en 80-mano.js) y la malla cae justo encima. puntosEn(ahora) es la que se adelanta.
+if (typeof usarLectura === 'function' && !clasico('trazos')) {
+  const lienzo = Object.assign(document.createElement('canvas'), { id: 'hilos', width: 320, height: 240 }), g = lienzo.getContext('2d'), leerAntes = leerMano, usarAntes = usarLectura, mandarAntes = mandarCuadro;
+  lienzo.style.cssText = 'position:fixed;left:12px;bottom:12px;width:240px;height:180px;border-radius:10px;pointer-events:none'; // igual que #cam
+  $('cam').after(lienzo);
+  const copias = Array.from({ length: 5 }, () => { const c = Object.assign(document.createElement('canvas'), { width: 320, height: 240 }); return { c, x: c.getContext('2d'), t: -1 }; });
+  let turno = 0, hora = 0, nueva = false, pintado = false;
+  mandarCuadro = (t, conCpu) => { const si = mandarAntes(t, conCpu); if (si) { const k = copias[turno++ % copias.length]; k.x.drawImage(video, 0, 0, 320, 240); k.t = t; } return si; };
+  HILOS.imagen = t => copias.find(k => k.t === t)?.c || null; // null = leyendo en el hilo del juego: la imagen es la de ahora
+  usarLectura = (p2, p3, t) => { HILOS.leer(p2, p3, t); hora = t; nueva = true; usarAntes(p2, p3, t); };
+  leerMano = () => {
+    leerAntes();
+    if (!nueva && !(pintado && !HILOS.hay(performance.now()))) return; // entre lecturas queda lo dibujado, pegado a su imagen
+    if (pintado) g.clearRect(0, 0, 320, 240);
+    pintado = nueva && HILOS.dibujar(g, 320, 240, hora, elemento); nueva = false;
+  };
+}
+if (typeof window !== 'undefined') window.hilosInfo = HILOS.info;
 // --- Asomarse con la cabeza: la cámara se corre un poco hacia donde inclinás la cabeza ---
 // Solo se ve: la posición del jugador, la mira y los poderes siguen saliendo del cuerpo.
 // Zona muerta + suavizado para que lanzar poderes no sacuda la imagen; el "centro" se toma al empezar
@@ -3817,11 +4201,8 @@ window.cara = cara;
 async function iniciarCara() {
   cara.cargando = true;
   try {
-    const archivos = await FilesetResolver.forVisionTasks('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
-    cara.detector = await FaceDetector.createFromOptions(archivos, {
-      baseOptions: { modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite', delegate: 'GPU' },
-      runningMode: 'VIDEO', minDetectionConfidence: 0.5
-    });
+    const archivos = await FilesetResolver.forVisionTasks(MP + '/wasm');
+    cara.detector = await FaceDetector.createFromOptions(archivos, opcionesCara('GPU'));
   } catch (e) { console.warn('detector de cara', e); cara.activa = false; }
 }
 function calibrarCara() { cara.centro = null; }
@@ -3832,21 +4213,31 @@ function ponerCara(activa) {
 }
 // Lleva a -1..1 con zona muerta: los movimientos chicos no hacen nada.
 const conMuerta = d => { const a = Math.abs(d); return a < CARA.muerta ? 0 : Math.sign(d) * Math.min(1, (a - CARA.muerta) / (CARA.lleno - CARA.muerta)); };
+// nariz: dónde está en la imagen (0 a 1) o null si no se ve.
+function verNariz(nariz) {
+  if (!nariz) { cara.x = null; return; }
+  // La imagen de la cámara no está en espejo: correrte a tu derecha baja la x.
+  cara.x = -nariz.x; cara.y = -nariz.y;
+  if (!cara.centro) cara.centro = { x: cara.x, y: cara.y };
+  ctx.fillStyle = '#ffd36b'; ctx.beginPath(); ctx.arc((1 - nariz.x) * 320, nariz.y * 240, 5, 0, 7); ctx.fill();
+}
 function leerCara(dt) {
   let metaX = 0, metaY = 0, metaGiro = 0;
   if (cara.activa && video.srcObject && video.readyState >= 2) {
-    if (!cara.detector && !cara.cargando) iniciarCara();
-    const cuadroV = video.requestVideoFrameCallback ? cuadroCam : video.currentTime;
-    if (cara.detector && cuadroV !== cara.cuadro) {
-      cara.cuadro = cuadroV;
-      const d = cara.detector.detectForVideo(video, performance.now()).detections[0];
-      const nariz = d?.keypoints?.[2];
-      if (nariz) {
-        // La imagen de la cámara no está en espejo: correrte a tu derecha baja la x.
-        cara.x = -nariz.x; cara.y = -nariz.y;
-        if (!cara.centro) cara.centro = { x: cara.x, y: cara.y };
-        ctx.fillStyle = '#ffd36b'; ctx.beginPath(); ctx.arc((1 - nariz.x) * 320, nariz.y * 240, 5, 0, 7); ctx.fill();
-      } else cara.x = null;
+    if (LECTOR.hilo) { // en su propio hilo (79-lector.js)
+      if (LECTOR.caraFallo) cara.activa = false;
+      const cuadroV = video.requestVideoFrameCallback ? cuadroCam : video.currentTime;
+      if (cuadroV !== cara.cuadro) { cara.cuadro = cuadroV; mandarCara(performance.now()); }
+      if (LECTOR.nariz !== undefined) { verNariz(LECTOR.nariz); LECTOR.nariz = undefined; }
+    } else {
+      if (!cara.detector && !cara.cargando) iniciarCara();
+      const cuadroV = video.requestVideoFrameCallback ? cuadroCam : video.currentTime;
+      if (cara.detector && cuadroV !== cara.cuadro) {
+        cara.cuadro = cuadroV;
+        const t0 = performance.now(), d = cara.detector.detectForVideo(video, t0).detections[0];
+        CAM.hilo += performance.now() - t0;
+        verNariz(d?.keypoints?.[2]);
+      }
     }
     if (cara.centro && cara.x !== null) {
       const k = Math.min(1, CARA.acomoda * dt);
@@ -4995,6 +5386,8 @@ escena.add(motor);
 // pintado con el mismo verde (12-mapa.js). Viento, aplastado por el jugador y los enemigos, matas sueltas,
 // alguna hoja seca y nada en senderos, losas, plaza ni estanques. Las flores siguen en 12-mapa.js.
 // Medido en la GTX 1660 SUPER de Tomi (1920x1080): ~0,6-1,2 ms más por cuadro que las matas viejas.
+// Cuadras (29/12): cada anillo es una grilla de CUADRAS x CUADRAS y solo se mandan a la placa las que se ven (antes iban siempre los
+// 2,2 millones de triángulos, también los de atrás). La imagen es la misma: cada hoja sale de su celda, no del orden en que se dibuja.
 // Falta: versión de capas apiladas (shell texturing) para placas flojas y elegir calidad.
 // Huellas de los golpes vistas de arriba (las pinta 57-golpe-kit.js): r = pasto cortado, g = quemado, b = escarchado o mojado.
 const HUELLAS_PASTO = { lado: 72, t: { value: null } };
@@ -5011,7 +5404,24 @@ const hoja = new THREE.InstancedBufferGeometry();
 
 const pisadas = { value: Array.from({ length: 16 }, () => new THREE.Vector4(0, 0, 0, 0)) };
 const camXZ = { value: new THREE.Vector2() }, camAdel = { value: new THREE.Vector2(0, -1) };
-const vista = V();
+const CUADRAS = 10; // por lado; si pasa de 10, agrandar cuadras[25] en el shader
+const vista = V(), aLaVista = new THREE.Frustum(), aLaVistaM = new THREE.Matrix4(), cuadra = new THREE.Box3();
+function elegirCuadras(malla, a, cam) {
+  aLaVista.setFromProjectionMatrix(aLaVistaM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse));
+  const cx = camXZ.value.x, cz = camXZ.value.y, lado = a.porCuadra * a.paso, m = lado / 2, radio = m * 1.42 + 1, lista = a.u.cuadras.value; // 1 m de margen: viento, ráfagas y ancho de la hoja
+  const x0 = (Math.floor(cx / a.paso) - Math.floor(a.n * 0.5)) * a.paso, z0 = (Math.floor(cz / a.paso) - Math.floor(a.n * 0.5)) * a.paso;
+  let n = 0;
+  for (let i = 0; i < CUADRAS * CUADRAS; i++) {
+    const x = x0 + (i % CUADRAS) * lado + m, z = z0 + Math.floor(i / CUADRAS) * lado + m, rx = x - cx, rz = z - cz, d = Math.hypot(rx, rz);
+    if (CESPED.todas) { lista[n >> 2].setComponent(n & 3, i); n++; continue; } // pruebas/misma-imagen.js
+    if (d - radio > a.rOut + 0.8 || d + radio < a.rIn - 0.8 || rx * camAdel.value.x + rz * camAdel.value.y < -1.5 - radio) continue;
+    const llano = Math.hypot(x - ARENA.x, z - ARENA.z) + radio < 31; // afuera de la arena el suelo sube
+    cuadra.min.set(x - m - 1, -1, z - m - 1); cuadra.max.set(x + m + 1, llano ? 2 : 18, z + m + 1);
+    if (!aLaVista.intersectsBox(cuadra)) continue;
+    lista[n >> 2].setComponent(n & 3, i); n++;
+  }
+  malla.geometry.instanceCount = n * a.porCuadra * a.porCuadra;
+}
 function actualizar() {
   camXZ.value.set(camara.position.x, camara.position.z);
   camara.getWorldDirection(vista); vista.y = 0; if (vista.lengthSq() < 1e-4) vista.set(0, 0, -1); vista.normalize();
@@ -5026,11 +5436,13 @@ function material(anillo) {
   const m = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
   const u = { reloj: tiempo, tMapa: MAPA_PISO.tMapa, pisadas, camXZ, camAdel, haciaSolP: { value: DIR_SOL },
     paso: { value: anillo.paso }, nLado: { value: anillo.n }, rIn: { value: anillo.rIn }, rOut: { value: anillo.rOut },
-    anchoK: { value: anillo.ancho }, alto: { value: CESPED.alto }, tHuellas: HUELLAS_PASTO.t };
+    anchoK: { value: anillo.ancho }, alto: { value: CESPED.alto }, tHuellas: HUELLAS_PASTO.t,
+    porCuadra: { value: anillo.porCuadra }, cuadras: { value: Array.from({ length: 25 }, () => new THREE.Vector4()) } };
+  anillo.u = u;
   m.userData.u = u;
   m.onBeforeCompile = s => {
     Object.assign(s.uniforms, u);
-    s.vertexShader = `uniform float reloj, paso, nLado, rIn, rOut, anchoK, alto; uniform vec4 pisadas[16]; uniform sampler2D tMapa, tHuellas;
+    s.vertexShader = `uniform float reloj, paso, nLado, rIn, rOut, anchoK, alto, porCuadra; uniform vec4 pisadas[16], cuadras[25]; uniform sampler2D tMapa, tHuellas;
       uniform vec2 camXZ, camAdel; varying float alt; varying vec3 colH; varying vec3 mundoP; varying float ladoH;
       float h1(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
       float h2(vec2 p){ return fract(sin(dot(p, vec2(269.5,183.3)))*43758.5453); }
@@ -5041,8 +5453,8 @@ function material(anillo) {
       .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0,1.0,0.0);')
       .replace('#include <begin_vertex>', `
       vec3 transformed = vec3(position);
-      int nl = int(nLado);
-      vec2 celda = floor(camXZ / paso) + vec2(float(gl_InstanceID % nl), float(gl_InstanceID / nl)) - floor(nLado*0.5);
+      int pc = int(porCuadra), cu = gl_InstanceID / (pc*pc), hc = gl_InstanceID - cu*pc*pc; float ic = cuadras[cu / 4][cu % 4];
+      vec2 celda = floor(camXZ / paso) + vec2(mod(ic, ${CUADRAS}.0), floor(ic / ${CUADRAS}.0))*porCuadra + vec2(float(hc % pc), float(hc / pc)) - floor(nLado*0.5);
       vec2 r = vec2(h1(celda), h2(celda));
       vec2 raiz = (celda + r) * paso;
       vec2 rel = raiz - camXZ; float d = length(rel);
@@ -5128,11 +5540,11 @@ CESPED.armar = (densidad = CESPED.densidad) => {
   ];
   let total = 0;
   for (const a of anillos) {
-    a.n = Math.ceil(2 * (a.rOut + 1) / a.paso) + 2;
+    a.porCuadra = Math.ceil((2 * (a.rOut + 1) / a.paso + 2) / CUADRAS); a.n = a.porCuadra * CUADRAS;
     const g = hoja.clone(); g.instanceCount = a.n * a.n; total += g.instanceCount;
     const m = new THREE.Mesh(g, material(a));
     m.frustumCulled = false; m.receiveShadow = true; m.castShadow = false;
-    if (!CESPED.mallas.length) m.onBeforeRender = actualizar;
+    m.onBeforeRender = (r, e, cam) => { actualizar(); elegirCuadras(m, a, cam); };
     escena.add(m); CESPED.mallas.push(m);
   }
   CESPED.hojas = total;
@@ -18047,6 +18459,7 @@ if (tOn > 0.5) {
   }
 
   function cuerpoRival(e, dt) {
+    if (SIN_DIBUJO) return; // la copia del maestro: nadie mira este cuerpo (y le pega a la caja de siempre, no a él)
     if (!e.cuerpoG) { if (window.guerreroListo && guerreroListo()) vestir(e); if (!e.cuerpoG) return; }
     const G = e.cuerpoG, W = duelo.vista, P = duelo.pose, K = C(); if (!W || !P) return;
     if (e.matG && e.matG.emissive) e.matG.emissive.setHex(e.golpe > 0 ? 0x553322 : P.esq ? 0x14202a : 0x000000);
@@ -18840,10 +19253,10 @@ const MEDIDOR = (() => {
   const recienTirado = () => { let k = '', m = -1; for (const c in RECARGA) { const hace = RECARGA[c] - enfriar[c]; if (enfriar[c] > 0 && hace < 0.7 && (m < 0 || hace < m)) { m = hace; k = c; } } return k; };
   function mide(t) {
     requestAnimationFrame(mide);
-    const ms = previo ? t - previo : 0, mano = CAM.ms - manoAntes, c = cpu;
-    manoAntes = CAM.ms; cpu = 0;
+    const ms = previo ? t - previo : 0, mano = CAM.hilo - manoAntes, c = cpu; // lo que la mano le sacó al hilo del juego
+    manoAntes = CAM.hilo; cpu = 0;
     if (!r || !jugando || window.enMenu || document.hidden) { previo = 0; return; }
-    previo = t; if (!ms) return;
+    previo = t; if (!ms || ms > 2000) return; // más de 2 s es una pausa de la PC o de la pestaña, no el juego
     const modo = eleccion.modo, clave = MAPA.actual + '|' + elemento + '|' + modo + '|' + PERFIL.nivel;
     let k = r.casos.get(clave);
     if (!k) { if (r.casos.size >= 12) return; r.casos.set(clave, k = { mapa: MAPA.actual, elemento, modo, nivel: PERFIL.nivel, n: 0, ms: 0, cpu: 0, mano: 0, h: new Uint32Array(TOPE + 1) }); }
@@ -18865,7 +19278,7 @@ const MEDIDOR = (() => {
 
   const percentil = (h, n, p) => { let s = 0; for (let i = 0; i <= TOPE; i++) { s += h[i]; if (s >= n * p) return i * PASO_MS; } return TOPE * PASO_MS; };
   function resumen() {
-    const cam = window.camaraInfo ? window.camaraInfo() : {}, pre = window.precargaInfo ? window.precargaInfo() : {}, nav = performance.getEntriesByType('navigation')[0] || {};
+    const cam = window.camaraInfo ? window.camaraInfo() : {}, lec = window.lectorInfo ? window.lectorInfo() : {}, pre = window.precargaInfo ? window.precargaInfo() : {}, nav = performance.getEntriesByType('navigation')[0] || {};
     const casos = [...r.casos.values()].sort((a, b) => b.ms - a.ms).map(k => {
       let lentos = 0; for (let i = Math.floor(33.5 / PASO_MS); i <= TOPE; i++) lentos += k.h[i];
       return { mapa: k.mapa, elemento: k.elemento, modo: k.modo, nivel: k.nivel, seg: red(k.ms / 1000), fps: red(k.n * 1000 / k.ms), medio: percentil(k.h, k.n, 0.5), p95: percentil(k.h, k.n, 0.95), p99: percentil(k.h, k.n, 0.99), lentos: red(100 * lentos / k.n), cpu: red(k.cpu / k.n), mano: red(k.mano / k.n) };
@@ -18873,10 +19286,11 @@ const MEDIDOR = (() => {
     const linea = r.linea.slice(); if (tramo && tramo.ms > 5000 && linea.length < 60) linea.push(red(tramo.n * 1000 / tramo.ms));
     return { v: 1, pc, sesion, parte, version, so: PERFIL.so, navegador: navegador(), gpu: PERFIL.gpu.slice(0, 160), backend: PERFIL.backend, software: PERFIL.software,
       nucleos: navigator.hardwareConcurrency || 0, memoria: navigator.deviceMemory || 0, ventana: [innerWidth, innerHeight], dpr: red(devicePixelRatio, 2), lienzo: [render.domElement.width, render.domElement.height],
-      nivelInicial: r.nivel, nivel: PERFIL.nivel, forzada: PERFIL.forzada, bajada: !!PERFIL.bajada,
+      nivelInicial: r.nivel, nivel: PERFIL.nivel, forzada: PERFIL.forzada, bajada: !!PERFIL.bajada, escalon: CALIDAD.paso, cambios: CALIDAD.cambios.length,
       visita: red((performance.now() - r.desde) / 1000), seg: red(r.seg),
       carga: { pagina: Math.round(nav.responseEnd || 0), primerCuadro: Math.round(pre.primerCuadro || 0), listo: Math.round(Math.max(0, ...(pre.pasadas || []).map(p => p.listo || 0))) },
-      camara: { usada: CAM.cuadros > 0, delegado: CAM.delegado, ms: CAM.cuadros ? red(CAM.ms / CAM.cuadros) : 0, lecturas: red(cam.lecturasPorSeg), ancho: cam.ancho || 0, alto: cam.alto || 0, conMano: CAM.cuadros ? Math.round(100 * CAM.conMano / CAM.cuadros) : 0 },
+      camara: { usada: CAM.cuadros > 0, hilo: !!lec.enHilo, hilos: lec.hilos || 0, demora: lec.atraso || 0, delegado: CAM.delegado, ms: CAM.cuadros ? red(CAM.ms / CAM.cuadros) : 0, lecturas: red(cam.lecturasPorSeg), ancho: cam.ancho || 0, alto: cam.alto || 0, conMano: CAM.cuadros ? Math.round(100 * CAM.conMano / CAM.cuadros) : 0,
+        ...HILOS.info(), luz: Math.round(Math.max(0, CAM.luz)) }, // cortes de la mano (81-hilos.js) y brillo de la imagen
       memoriaMB: Math.round((performance.memory?.usedJSHeapSize || 0) / 1048576), programas: render.info.programs?.length || 0,
       casos, linea, tirones: r.tirones, tironesTotal: r.cuantos, enemigos: r.enemigos.map(e => ({ seg: red(e.ms / 1000), fps: e.ms ? red(e.n * 1000 / e.ms) : 0 })), errores: r.errores, perdidas: r.perdidas };
   }
@@ -18913,6 +19327,79 @@ const MEDIDOR = (() => {
   window.medidorInfo = () => r ? resumen() : null; window.medidorCerrar = cerrar;
   return api;
 })();
+// --- Piezas fijas repetidas en un solo dibujo (29/12) ---
+// El Patio tiene cientos de piezas sueltas (columnas, arco, santuarios, orillas) y cada una era una orden de dibujo, dos con la sombra.
+// Las que comparten forma y material y están quietas se dibujan juntas (InstancedMesh); se ven igual. La pieza original sigue en su
+// lugar para todo lo demás (choques, tajo, fuego, física): solo pasa a una capa que la cámara no mira. Si se mueve, se apaga, se
+// quema o sale de la escena, vuelve a dibujarse sola en el cuadro siguiente; si queda otra vez como estaba, vuelve al grupo.
+// ?clasico=juntar lo apaga. window.juntarInfo() da los números.
+const JUNTAR = { capa: 5, minimo: 3, cada: 2000, grupos: [], prendido: !GEMELO && !clasico('juntar') };
+if (JUNTAR.prendido) {
+  lanzarRayo.layers.enable(JUNTAR.capa); rayoTajo.layers.enable(JUNTAR.capa); // los rayos del juego las siguen tocando
+  // Firma del contenido: los 4 santuarios crean cada uno sus propias formas, iguales entre sí.
+  const firmas = new WeakMap(), firma = g => {
+    let f = firmas.get(g); if (f) return f;
+    let h = 2166136261, n = 0; for (const a of [g.index, ...Object.keys(g.attributes).sort().map(k => g.attributes[k])]) { if (!a) continue;
+      const b = a.array, x = new Uint8Array(b.buffer, b.byteOffset, b.byteLength); n += x.length; for (let i = 0; i < x.length; i++) h = Math.imul(h ^ x[i], 16777619); }
+    firmas.set(g, f = h + '.' + n + '.' + g.drawRange.start + '.' + g.drawRange.count); return f; };
+  const vistas = new WeakMap(), nada = new THREE.Matrix4().makeScale(0, 0, 0), sinGancho = THREE.Object3D.prototype.onBeforeRender;
+  const iguales = (a, b) => { for (let i = 0; i < 16; i++) if (a[i] !== b[i]) return false; return true; };
+  const enEscena = o => { for (; o; o = o.parent) { if (o === escena) return true; if (!o.visible) return false; } return false; };
+  const delPatio = new Set(PATIO.objs.map(([o]) => o)), tirada = o => { while (o.parent) o = o.parent; return o !== escena && !delPatio.has(o); };
+  const sirve = o => o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && o.layers.mask === 1 && o.frustumCulled && !o.renderOrder && !o.customDepthMaterial && o.onBeforeRender === sinGancho
+    && /^Mesh(Standard|Lambert|Basic)Material$/.test(o.material.type) && !o.material.transparent && !o.geometry.morphAttributes.position && o.matrixWorld.determinant() > 0;
+  // Busca piezas quietas (iguales que en la pasada anterior) y arma los grupos que falten.
+  function buscar() {
+    const montones = new Map(), raices = new Set([...delPatio, ...bloques]);
+    for (const raiz of raices) if (raiz.parent) raiz.traverse(o => {
+      if (!sirve(o) || !enEscena(o)) return;
+      const antes = vistas.get(o), e = o.matrixWorld.elements;
+      if (!antes || !iguales(antes, e)) { vistas.set(o, e.slice()); return; }
+      const k = firma(o.geometry) + o.material.uuid + o.castShadow + o.receiveShadow;
+      if (!montones.has(k)) montones.set(k, []); montones.get(k).push(o);
+    });
+    for (const piezas of montones.values()) if (piezas.length >= JUNTAR.minimo) juntar(piezas);
+  }
+  function juntar(piezas) {
+    const p = piezas[0], mat = p.material;
+    // Mismo material, leído en vivo, pero con identidad propia: three rearma el programa cada vez que uno pasa de suelto a instanciado.
+    const malla = new THREE.InstancedMesh(p.geometry, Object.create(mat), piezas.length);
+    piezas.forEach((o, i) => { malla.setMatrixAt(i, o.matrixWorld); o.layers.set(JUNTAR.capa); });
+    malla.castShadow = p.castShadow; malla.receiveShadow = p.receiveShadow; malla.matrixAutoUpdate = false; malla.name = 'juntas'; malla.raycast = () => {};
+    malla.computeBoundingSphere(); escena.add(malla);
+    JUNTAR.grupos.push({ malla, mat, geos: piezas.map(o => o.geometry), piezas, poses: piezas.map(o => o.matrixWorld.clone()), dentro: piezas.map(() => true), n: piezas.length });
+  }
+  function vigilar() {
+    for (const g of JUNTAR.grupos) {
+      let vivas = 0;
+      for (let i = 0; i < g.piezas.length; i++) {
+        const o = g.piezas[i], ok = o.material === g.mat && o.geometry === g.geos[i] && enEscena(o) && iguales(o.matrixWorld.elements, g.poses[i].elements);
+        if (ok) vivas++;
+        if (ok === g.dentro[i]) continue;
+        g.dentro[i] = ok; o.layers.set(ok ? JUNTAR.capa : 0);
+        g.malla.setMatrixAt(i, ok ? g.poses[i] : nada); g.malla.instanceMatrix.needsUpdate = true;
+      }
+      g.n = vivas; g.malla.visible = vivas > 0;
+    }
+  }
+  // Ruinas rotas o rearmadas: las piezas viejas ya no existen. El grupo se deshace y las que quedan vuelven a juntarse enseguida.
+  // (Las del Patio que saca el bosque no cuentan: vuelven.)
+  function limpiar() {
+    for (let j = JUNTAR.grupos.length - 1; j >= 0; j--) {
+      const g = JUNTAR.grupos[j]; if (!g.piezas.some(tirada)) continue;
+      for (const o of g.piezas) o.layers.set(0);
+      escena.remove(g.malla); g.malla.dispose(); JUNTAR.grupos.splice(j, 1);
+    }
+  }
+  let ultima = 0; const dibujarSueltas = compositor.render.bind(compositor);
+  compositor.render = function (...a) {
+    if (JUNTAR.pausa) return dibujarSueltas(...a); // pruebas/misma-imagen.js
+    vigilar();
+    const t = performance.now(); if (t - ultima > JUNTAR.cada) { ultima = t; limpiar(); buscar(); }
+    return dibujarSueltas(...a);
+  };
+}
+window.juntarInfo = () => ({ grupos: JUNTAR.grupos.length, piezas: JUNTAR.grupos.reduce((s, g) => s + g.piezas.length, 0), juntas: JUNTAR.grupos.reduce((s, g) => s + g.n, 0) });
 
 function paso(ahora) {
   let dt = Math.max(0, Math.min(0.05, (ahora - antes) / 1000)); antes = ahora;
